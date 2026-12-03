@@ -3,11 +3,12 @@ from ..constants import (
     NM_PATH,
 )
 from .connections import ConnectionMixin
+from .dns import DnsMixin
 from .info import InfoMixin
 from .scanning import ScanMixin
 
 
-class NetworkManagerDBus(ScanMixin, ConnectionMixin, InfoMixin):
+class NetworkManagerDBus(ScanMixin, ConnectionMixin, InfoMixin, DnsMixin):
     async def is_running(self) -> bool:
         try:
             await self.start()
