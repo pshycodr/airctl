@@ -114,3 +114,67 @@ class NetworkManager:
     @staticmethod
     def _get_frequency(freq) -> str:
         return _band(freq)
+
+    @staticmethod
+    def dns_plugin_mode() -> str:
+        try:
+            return _fast_runner.call(_fast.dns_plugin_mode())
+        except Exception:
+            return "unknown"
+
+    @staticmethod
+    def get_dns(connection: str | None = None) -> dict:
+        try:
+            return _fast_runner.call(_fast.get_dns(connection))
+        except Exception as error:
+            return {
+                "connection": connection,
+                "is_active": False,
+                "ipv4_dns": [],
+                "ipv6_dns": [],
+                "ignore_auto": False,
+                "dot_mode": -1,
+                "dot_label": "default",
+                "dot_hostname": None,
+                "plugin_mode": "unknown",
+                "rc_manager": "unknown",
+                "manager_config": [],
+                "error": str(error),
+            }
+
+    @staticmethod
+    def set_dns(
+        servers_v4: list[str] | None = None,
+        servers_v6: list[str] | None = None,
+        *,
+        dot: int | str | None = None,
+        dot_hostname: str | None = None,
+        ignore_auto: bool = True,
+        dns_priority: int | str | None = -1,
+        dns_search: list[str] | str | None = None,
+        connection: str | None = None,
+        allow_local: bool = False,
+    ) -> dict:
+        try:
+            return _action_runner.call(
+                _action.set_dns(
+                    servers_v4,
+                    servers_v6,
+                    dot=dot,
+                    dot_hostname=dot_hostname,
+                    ignore_auto=ignore_auto,
+                    dns_priority=dns_priority,
+                    dns_search=dns_search,
+                    connection=connection,
+                    allow_local=allow_local,
+                )
+            )
+        except Exception as error:
+            return {"success": False, "message": str(error)}
+
+    @staticmethod
+    def reset_dns(connection: str | None = None) -> dict:
+        try:
+            return _action_runner.call(_action.reset_dns(connection))
+        except Exception as error:
+            return {"success": False, "message": str(error)}
