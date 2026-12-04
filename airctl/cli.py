@@ -4,6 +4,8 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
+from airctl.dbus.constants import DNS_PRESETS
+from airctl.dns_options import dot_mode_from_name, resolve_dns_target
 from airctl.network_manager import NetworkManager
 from airctl.utils.cli_help_messages import HelpMessages
 
@@ -65,6 +67,36 @@ class AirctlCli:
         speedtest_parser.add_argument("-h", "--help", action="store_true")
         speedtest_parser.set_defaults(func=self._speedtest_network)
 
+        dns_parser = subparsers.add_parser("dns", add_help=False)
+        dns_parser.add_argument("-h", "--help", action="store_true")
+        dns_subparsers = dns_parser.add_subparsers(dest="dns_action")
+
+        dns_show = dns_subparsers.add_parser("show", add_help=False)
+        dns_show.add_argument("--connection", "-c")
+        dns_show.add_argument("-h", "--help", action="store_true")
+
+        dns_set = dns_subparsers.add_parser("set", add_help=False)
+        dns_set.add_argument("targets", nargs="+")
+        dns_set.add_argument(
+            "--dot",
+            nargs="?",
+            const="strict",
+            choices=["off", "auto", "automatic", "opportunistic", "strict"],
+        )
+        dns_set.add_argument("--hostname")
+        dns_set.add_argument("--priority", type=int, default=-1)
+        dns_set.add_argument("--search")
+        dns_set.add_argument("--connection", "-c")
+        dns_set.add_argument("--allow-local", action="store_true")
+        dns_set.add_argument("--no-ignore-auto", action="store_true")
+        dns_set.add_argument("-h", "--help", action="store_true")
+
+        dns_reset = dns_subparsers.add_parser("reset", add_help=False)
+        dns_reset.add_argument("--connection", "-c")
+        dns_reset.add_argument("-h", "--help", action="store_true")
+
+        dns_parser.set_defaults(func=self._handle_dns)
+
         return parser
 
     def _show_help(self):
@@ -80,6 +112,7 @@ class AirctlCli:
         table.add_row("toggle", "Toggle WiFi on/off")
         table.add_row("forget", "Remove saved network")
         table.add_row("info", "Show network details")
+        table.add_row("dns", "Show, set, or reset DNS servers")
         table.add_row("speedtest", "Run a network speed test")
 
         self.console.print("\n[bold cyan]AIRCTL[/] - a modern WiFi management tool for Linux\n")
@@ -371,3 +404,97 @@ class AirctlCli:
         self.console.print(f"Upload: [bold blue] {result_data['upload']:.2f} Mbps[/]")
 
         return 0
+
+    def _handle_dns(self, args):
+        if hasattr(args, "help") and args.help:
+            self._show_command_help("dns")
+            return 0
+
+        action = args.dns_action or "show"
+        if action == "show":
+            return self._dns_show(getattr(args, "connection", None))
+        if action == "set":
+            return self._dns_set(args)
+        if action == "reset":
+            return self._dns_reset(getattr(args, "connection", None))
+
+        self._show_command_help("dns")
+        return 1
+
+    def _dns_show(self, connection: str | None = None):
+        info = NetworkManager.get_dns(connection=connection)
+        if info.get("error"):
+            self._error(f"Failed to read DNS settings: {info['error']}")
+            return 1
+
+        conn_name = info.get("connection") or "None"
+        state = "active" if info.get("is_active") else "inactive"
+        iface = info.get("device_interface") or "-"
+        v4 = ", ".join(info.get("ipv4_dns") or []) or "Automatic (DHCP)"
+        v6 = ", ".join(info.get("ipv6_dns") or []) or "Automatic"
+        priority = info.get("dns_priority")
+        search = ", ".join(info.get("dns_search") or []) or "-"
+        dot_text = info.get("dot_label") or "default"
+        if info.get("dot_hostname"):
+            dot_text = f"{dot_text} ({info['dot_hostname']})"
+
+        lines = [
+            f"[bold cyan]Connection[/]: {conn_name} ({state}, {iface})",
+            f"[bold cyan]Preset[/]: {info.get('preset') or 'custom/auto'}",
+            f"[bold cyan]IPv4 DNS[/]: {v4}",
+            f"[bold cyan]IPv6 DNS[/]: {v6}",
+            f"[bold cyan]Ignore Auto DNS[/]: {'Yes' if info.get('ignore_auto') else 'No'}",
+            f"[bold cyan]DNS Priority[/]: {priority if priority is not None else 'default'}",
+            f"[bold cyan]Search Domains[/]: {search}",
+            f"[bold cyan]Private DNS (DoT)[/]: {dot_text}",
+            f"[bold cyan]DNS Plugin[/]: {info.get('plugin_mode') or 'unknown'}",
+            f"[bold cyan]RC Manager[/]: {info.get('rc_manager') or 'unknown'}",
+        ]
+
+        presets = ", ".join(DNS_PRESETS.keys())
+        lines.append(f"[dim]Presets: {presets}[/]")
+        self.console.print(Panel("\n".join(lines), title="DNS Settings", expand=False))
+        return 0
+
+    def _dns_set(self, args):
+        try:
+            target = resolve_dns_target(args.targets, allow_local=args.allow_local)
+            dot_mode = dot_mode_from_name(args.dot)
+        except ValueError as error:
+            self._error(str(error))
+            return 1
+
+        hostname = args.hostname or (target["dot_hostname"] if dot_mode else None)
+        result = NetworkManager.set_dns(
+            target["ipv4"],
+            target["ipv6"],
+            dot=dot_mode,
+            dot_hostname=hostname,
+            ignore_auto=not args.no_ignore_auto,
+            dns_priority=args.priority,
+            dns_search=args.search,
+            connection=args.connection,
+            allow_local=args.allow_local,
+        )
+
+        if result.get("success"):
+            self._success(result["message"])
+            if result.get("note"):
+                self._warning(result["note"])
+            if result.get("warning"):
+                self._warning(result["warning"])
+            return 0
+
+        self._error(result.get("message") or "Failed to update DNS settings")
+        return 1
+
+    def _dns_reset(self, connection: str | None = None):
+        result = NetworkManager.reset_dns(connection=connection)
+        if result.get("success"):
+            self._success(result["message"])
+            if result.get("warning"):
+                self._warning(result["warning"])
+            return 0
+
+        self._error(result.get("message") or "Failed to reset DNS settings")
+        return 1

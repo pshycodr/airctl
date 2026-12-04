@@ -56,4 +56,27 @@ HelpMessages = {
         "usage": "airctl speedtest",
         "examples": ["airctl speedtest"],
     },
+    "dns": {
+        "desc": "Show, configure, or reset DNS servers for a connection",
+        "usage": (
+            "airctl dns <show|set|reset> [options]\n"
+            "  airctl dns set <preset | ip [ip ...]> [--dot [off|auto|strict]] "
+            "[--hostname HOST] [--connection NAME]"
+        ),
+        "options": [
+            "--dot [MODE]     Private DNS (DoT): off, auto, or strict (flag alone = strict)",
+            "--hostname HOST  TLS hostname for DoT (defaults to preset hostname)",
+            "--priority N     DNS priority integer (default: -1)",
+            "--search LIST    Comma-separated search domains",
+            "--connection N   Connection profile name (active Wi-Fi by default)",
+            "--allow-local    Allow loopback or link-local DNS addresses",
+        ],
+        "examples": [
+            "airctl dns show",
+            "airctl dns set adguard",
+            "airctl dns set cloudflare --dot",
+            "airctl dns set 1.1.1.1 1.0.0.1 --dot strict --hostname one.one.one.one",
+            "airctl dns reset",
+        ],
+    },
 }
