@@ -98,6 +98,15 @@ class AppWindow(Gtk.ApplicationWindow):
             param,
         )
 
+    def switch_page(self, tab: str):
+        if not hasattr(self, "page_stack"):
+            return
+        self.page_stack.set_visible_child_name(tab)
+        if hasattr(self, "nav_pill"):
+            self.nav_pill.set_active(tab)
+        if tab == "dns" and hasattr(self, "dns_page"):
+            self.dns_page.refresh()
+
     def _check_wifi_status(self):
         current_status = NetworkManager.wifi_status()
 

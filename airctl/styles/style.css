@@ -126,3 +126,119 @@
     margin-left: 8px;
     margin-right: 4px;
 }
+
+.nav-pill {
+    background: rgba(26, 26, 34, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    padding: 4px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.nav-pill-tab {
+    background: transparent;
+    border: none;
+    border-radius: 999px;
+    padding: 7px 16px;
+    color: rgba(255, 255, 255, 0.72);
+    transition: background 0.18s ease, color 0.18s ease;
+}
+
+.nav-pill-tab:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.95);
+}
+
+.nav-pill-tab-active {
+    background: rgba(255, 255, 255, 0.16);
+    color: rgba(255, 255, 255, 0.98);
+}
+
+.nav-pill-label {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.dns-card {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 14px;
+    padding: 12px 14px;
+}
+
+.dns-card-title {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.dns-field-label {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.dns-muted {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.58);
+}
+
+.dns-warning {
+    font-size: 12px;
+    color: rgba(255, 193, 7, 0.92);
+    background: rgba(255, 193, 7, 0.1);
+    border: 1px solid rgba(255, 193, 7, 0.28);
+    border-radius: 8px;
+    padding: 8px 10px;
+}
+
+.dns-success {
+    font-size: 12px;
+    color: rgba(81, 207, 102, 0.95);
+}
+
+.dns-entry {
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    padding: 6px 10px;
+    background: rgba(255, 255, 255, 0.04);
+    font-size: 13px;
+}
+
+.dns-entry:focus {
+    border-color: rgba(34, 139, 230, 0.6);
+}
+
+.dns-chip {
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 11px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.dns-chip:hover {
+    background: rgba(255, 255, 255, 0.14);
+}
+
+.dns-primary-btn {
+    border-radius: 999px;
+    padding: 7px 20px;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.94);
+    color: #141418;
+    border: none;
+}
+
+.dns-primary-btn:hover {
+    background: rgba(255, 255, 255, 1);
+}
+
+.dns-secondary-btn {
+    border-radius: 999px;
+    padding: 7px 18px;
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.dns-secondary-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
