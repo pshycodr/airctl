@@ -9,6 +9,7 @@ CLI_COMMANDS = {
     "toggle",
     "forget",
     "info",
+    "dns",
     "speedtest",
 }
 
