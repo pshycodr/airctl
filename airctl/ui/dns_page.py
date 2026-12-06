@@ -270,6 +270,7 @@ class DnsPage(Gtk.ScrolledWindow):
             self._preset_dropdown.set_selected(self._preset_keys.index(preset_key))
             self._ipv4_entry.set_text(", ".join(preset["ipv4"]))
             self._ipv6_entry.set_text(", ".join(preset["ipv6"]))
+            self._ignore_auto_switch.set_active(True)
             self._is_updating_controls = False
 
     def _on_preset_selected(self, dropdown, _param):
@@ -282,6 +283,7 @@ class DnsPage(Gtk.ScrolledWindow):
         preset = DNS_PRESETS[key]
         self._ipv4_entry.set_text(", ".join(preset["ipv4"]))
         self._ipv6_entry.set_text(", ".join(preset["ipv6"]))
+        self._ignore_auto_switch.set_active(True)
         if preset.get("dot_hostname"):
             self._hostname_entry.set_text(preset["dot_hostname"])
 
