@@ -203,12 +203,16 @@ class DnsMixin(DeviceMixin, ProfileMixin):
         except DBusError:
             return None
 
-    async def _reapply_device(self, device_path: str) -> bool:
+    async def _reapply_device(self, device_path: str, updated_settings: dict) -> bool:
         device = await self.dbus.interface(NM_SERVICE, device_path, DEVICE_INTERFACE)
         for attempt in range(2):
             applied, version_id = await device.call_get_applied_connection(0)
+            merged = dict(applied)
+            for section_name in ("connection", "ipv4", "ipv6"):
+                if section_name in updated_settings:
+                    merged[section_name] = updated_settings[section_name]
             try:
-                await device.call_reapply(applied, version_id, 0)
+                await device.call_reapply(merged, version_id, 0)
                 return True
             except DBusError as error:
                 if attempt == 0 and "version" in _error_text(error).lower():
@@ -321,15 +325,15 @@ class DnsMixin(DeviceMixin, ProfileMixin):
             return False
 
         if servers:
-            if family == "ipv6":
-                section["dns"] = Variant("aay", [ipv6_to_bytes(ip) for ip in servers])
-            else:
-                section["dns"] = Variant("au", [ipv4_to_u32(ip) for ip in servers])
-
             if use_uri and dot_hostname:
                 uris = [format_dns_uri(ip, dot_hostname) for ip in servers]
                 section["dns-data"] = Variant("as", uris)
+                section.pop("dns", None)
+            elif family == "ipv6":
+                section["dns"] = Variant("aay", [ipv6_to_bytes(ip) for ip in servers])
+                section.pop("dns-data", None)
             else:
+                section["dns"] = Variant("au", [ipv4_to_u32(ip) for ip in servers])
                 section.pop("dns-data", None)
 
         section["ignore-auto-dns"] = Variant("b", bool(ignore_auto))
@@ -428,7 +432,7 @@ class DnsMixin(DeviceMixin, ProfileMixin):
         reapply_warning = None
         if active_path and device_path:
             try:
-                reapplied = await self._reapply_device(device_path)
+                reapplied = await self._reapply_device(device_path, settings)
             except Exception as error:
                 reapply_warning = _format_dbus_error("reapplying", error)
 
@@ -489,7 +493,7 @@ class DnsMixin(DeviceMixin, ProfileMixin):
         reapply_warning = None
         if active_path and device_path:
             try:
-                reapplied = await self._reapply_device(device_path)
+                reapplied = await self._reapply_device(device_path, settings)
             except Exception as error:
                 reapply_warning = _format_dbus_error("reapplying", error)
 

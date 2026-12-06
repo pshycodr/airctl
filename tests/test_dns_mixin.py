@@ -80,8 +80,9 @@ class FakeDnsManager(DnsMixin):
         self.updated_settings = copy.deepcopy(settings)
         self.settings = copy.deepcopy(settings)
 
-    async def _reapply_device(self, device_path: str) -> bool:
+    async def _reapply_device(self, device_path: str, updated_settings: dict) -> bool:
         self.reapply_calls += 1
+        self.reapplied_settings = copy.deepcopy(updated_settings)
         if self.fail_reapply_once and self.reapply_calls == 1:
             self.reapply_calls += 1
         return True
@@ -105,14 +106,8 @@ class DnsMixinTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["used_dot_uri"])
 
         updated = manager.updated_settings
-        self.assertEqual(
-            updated["ipv4"]["dns"].value,
-            [ipv4_to_u32("94.140.14.14"), ipv4_to_u32("94.140.15.15")],
-        )
-        self.assertEqual(
-            updated["ipv6"]["dns"].value,
-            [ipv6_to_bytes("2a10:50c0::ad1:ff")],
-        )
+        self.assertNotIn("dns", updated["ipv4"])
+        self.assertNotIn("dns", updated["ipv6"])
         self.assertEqual(updated["ipv4"]["ignore-auto-dns"].value, True)
         self.assertEqual(updated["ipv4"]["dns-priority"].value, -1)
         self.assertEqual(updated["connection"]["dns-over-tls"].value, DOT_MODE_STRICT)
@@ -123,7 +118,30 @@ class DnsMixinTest(unittest.IsolatedAsyncioTestCase):
                 "dns+tls://94.140.15.15#dns.adguard-dns.com",
             ],
         )
+        self.assertEqual(
+            updated["ipv6"]["dns-data"].value,
+            ["dns+tls://[2a10:50c0::ad1:ff]#dns.adguard-dns.com"],
+        )
         self.assertEqual(updated["802-11-wireless-security"]["psk"].value, "supersecret")
+        self.assertIsNotNone(manager.reapplied_settings)
+
+    async def test_set_dns_plain_writes_legacy_wire_formats(self):
+        manager = FakeDnsManager()
+        result = await manager.set_dns(
+            ["94.140.14.14", "94.140.15.15"],
+            ["2a10:50c0::ad1:ff"],
+            dns_priority=-1,
+        )
+        self.assertTrue(result["success"])
+        updated = manager.updated_settings
+        self.assertEqual(
+            updated["ipv4"]["dns"].value,
+            [ipv4_to_u32("94.140.14.14"), ipv4_to_u32("94.140.15.15")],
+        )
+        self.assertEqual(
+            updated["ipv6"]["dns"].value,
+            [ipv6_to_bytes("2a10:50c0::ad1:ff")],
+        )
 
     async def test_dot_fails_without_systemd_resolved_and_writes_nothing(self):
         manager = FakeDnsManager(plugin_mode="default")
