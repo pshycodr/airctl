@@ -301,3 +301,64 @@ class DialogBox:
 
         self.dialog_window.present()
         ok_button.grab_focus()
+
+    def private_dns_setup(self, current_mode: str = "default"):
+        if self._shown:
+            return
+        self._shown = True
+
+        header_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+
+        title_label = Gtk.Label(label="Enable Private DNS?")
+        title_label.set_halign(Gtk.Align.START)
+        title_label.add_css_class("networks-title")
+
+        message_label = Gtk.Label(
+            label=(
+                f"Your system uses NetworkManager's '{current_mode}' DNS plugin, "
+                "which does not support encrypted DNS-over-TLS.\n\n"
+                "Airctl can switch it to systemd-resolved and restart NetworkManager "
+                "(requires your password)."
+            )
+        )
+        message_label.set_halign(Gtk.Align.START)
+        message_label.set_wrap(True)
+        message_label.set_max_width_chars(42)
+        message_label.add_css_class("dns-muted")
+
+        header_box.append(title_label)
+        header_box.append(message_label)
+
+        button_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        button_box.set_halign(Gtk.Align.END)
+        button_box.set_margin_top(12)
+
+        finished = False
+
+        def finish(value: bool):
+            nonlocal finished
+            if finished:
+                return
+            finished = True
+            self.dialog_window.destroy()
+            if self.callback:
+                self.callback(value)
+
+        cancel_button = Gtk.Button(label="Cancel")
+        cancel_button.add_css_class("dns-secondary-btn")
+        cancel_button.connect("clicked", lambda *_: finish(False))
+
+        enable_button = Gtk.Button(label="Enable systemd-resolved")
+        enable_button.add_css_class("dns-primary-btn")
+        enable_button.connect("clicked", lambda *_: finish(True))
+
+        self.dialog_window.connect("close-request", lambda *_: finish(False))
+
+        button_box.append(cancel_button)
+        button_box.append(enable_button)
+
+        self.content_box.append(header_box)
+        self.content_box.append(button_box)
+
+        self.dialog_window.present()
+        enable_button.grab_focus()
