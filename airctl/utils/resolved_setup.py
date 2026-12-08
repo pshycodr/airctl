@@ -1,0 +1,49 @@
+import shutil
+import subprocess
+
+SETUP_COMMAND = (
+    "mkdir -p /etc/NetworkManager/conf.d && "
+    "printf '[main]\\ndns=systemd-resolved\\n' > /etc/NetworkManager/conf.d/dns.conf && "
+    "systemctl enable --now systemd-resolved && "
+    "systemctl restart NetworkManager"
+)
+
+
+def enable_systemd_resolved() -> dict:
+    pkexec = shutil.which("pkexec")
+    if not pkexec:
+        return {
+            "success": False,
+            "message": (
+                "pkexec is not available. Enable systemd-resolved manually by writing "
+                "'[main]\\ndns=systemd-resolved' to /etc/NetworkManager/conf.d/dns.conf, "
+                "enabling systemd-resolved, and restarting NetworkManager."
+            ),
+        }
+
+    try:
+        completed = subprocess.run(
+            [pkexec, "sh", "-c", SETUP_COMMAND],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return {"success": False, "message": "Timed out waiting for systemd-resolved setup."}
+    except Exception as error:
+        return {"success": False, "message": f"Failed to run setup: {error}"}
+
+    if completed.returncode in (126, 127):
+        return {"success": False, "cancelled": True, "message": "Setup cancelled."}
+
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout or "").strip()
+        message = (
+            f"Failed to enable systemd-resolved: {detail}"
+            if detail
+            else ("Failed to enable systemd-resolved.")
+        )
+        return {"success": False, "message": message}
+
+    return {"success": True, "message": "Enabled systemd-resolved."}
