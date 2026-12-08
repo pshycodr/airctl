@@ -1,4 +1,5 @@
 import threading
+import time
 
 from gi.repository import GLib, Gtk
 
@@ -16,238 +17,277 @@ from airctl.dns_options import (
     validate_dot_hostname,
 )
 from airctl.network_manager import NetworkManager
+from airctl.ui.dialog_box import DialogBox
+from airctl.utils.resolved_setup import enable_systemd_resolved
+
+PROVIDER_ITEMS = [
+    ("auto", "Automatic", "Use router DHCP DNS"),
+    ("adguard", "AdGuard DNS", "Blocks ads and trackers"),
+    ("adguard-family", "AdGuard Family", "Blocks ads, trackers and adult sites"),
+    ("adguard-unfiltered", "AdGuard Unfiltered", "No filtering"),
+    ("cloudflare", "Cloudflare", "Fast and privacy-focused"),
+    ("quad9", "Quad9", "Blocks malware and phishing"),
+    ("google", "Google DNS", "Public DNS"),
+    ("custom", "Custom", "Enter your own server or hostname"),
+]
 
 
-class DnsPage(Gtk.ScrolledWindow):
-    def __init__(self):
-        super().__init__()
-        self.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        self.set_vexpand(True)
-        self.set_hexpand(True)
-
+class DnsPage(Gtk.Box):
+    def __init__(self, parent=None):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.parent = parent
         self._current_info: dict = {}
+        self._selected_provider = "auto"
+        self._dot_mode = DOT_MODE_OFF
         self._is_loading = False
-        self._is_updating_controls = False
+        self._provider_checks: dict[str, Gtk.Image] = {}
+        self._provider_rows: dict[str, Gtk.Box] = {}
+        self._dot_buttons: dict[int, Gtk.Button] = {}
 
-        container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        container.set_margin_top(14)
-        container.set_margin_start(16)
-        container.set_margin_end(16)
-        container.set_margin_bottom(84)
-        self.set_child(container)
+        self.append(self._build_top_bar())
 
-        container.append(self._build_header_row())
-        container.append(self._build_status_card())
-        container.append(self._build_private_dns_card())
-        container.append(self._build_servers_card())
-        container.append(self._build_advanced_expander())
+        separator = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+        separator.set_margin_start(16)
+        separator.set_margin_end(16)
+        self.append(separator)
+
+        scrolled = Gtk.ScrolledWindow()
+        scrolled.set_vexpand(True)
+        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        body.set_margin_top(16)
+        body.set_margin_start(16)
+        body.set_margin_end(16)
+        body.set_margin_bottom(88)
+
+        body.append(self._build_hero_card())
+        body.append(self._build_encryption_row())
+        body.append(self._build_providers_section())
+        body.append(self._build_advanced_expander())
 
         self._feedback_label = Gtk.Label(label="")
         self._feedback_label.set_wrap(True)
         self._feedback_label.set_xalign(0)
         self._feedback_label.set_visible(False)
-        self._feedback_label.add_css_class("dns-feedback")
-        container.append(self._feedback_label)
+        body.append(self._feedback_label)
 
-        container.append(self._build_action_row())
-        self._sync_dot_controls()
+        body.append(self._build_footer_actions())
 
-    def _build_header_row(self) -> Gtk.Box:
-        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        title = Gtk.Label(label="DNS Settings")
+        scrolled.set_child(body)
+        self.append(scrolled)
+        self._sync_dot_ui()
+
+    def _build_top_bar(self) -> Gtk.Box:
+        bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        bar.set_margin_top(16)
+        bar.set_margin_bottom(16)
+        bar.set_margin_start(16)
+        bar.set_margin_end(16)
+
+        title = Gtk.Label(label="Private DNS")
         title.set_halign(Gtk.Align.START)
         title.set_hexpand(True)
-        title.add_css_class("networks-title")
+        title.add_css_class("wifi-toggle-label")
 
-        refresh_btn = Gtk.Button.new_from_icon_name("view-refresh-symbolic")
-        refresh_btn.set_tooltip_text("Refresh DNS settings")
-        refresh_btn.add_css_class("flat")
-        refresh_btn.add_css_class("network-info-button")
-        refresh_btn.connect("clicked", lambda _btn: self.refresh())
+        self._spinner = Gtk.Spinner()
+        self._spinner.set_visible(False)
 
-        row.append(title)
-        row.append(refresh_btn)
-        return row
+        self._refresh_btn = Gtk.Button()
+        self._refresh_btn.set_icon_name("view-refresh-symbolic")
+        self._refresh_btn.add_css_class("flat")
+        self._refresh_btn.add_css_class("circular")
+        self._refresh_btn.set_tooltip_text("Refresh DNS settings")
+        self._refresh_btn.connect("clicked", lambda _btn: self.refresh())
 
-    def _build_status_card(self) -> Gtk.Box:
-        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        card.add_css_class("dns-card")
+        bar.append(title)
+        bar.append(self._spinner)
+        bar.append(self._refresh_btn)
+        return bar
 
-        self._conn_label = Gtk.Label(label="Loading active connection...")
-        self._conn_label.set_xalign(0)
-        self._conn_label.add_css_class("dns-card-title")
+    def _build_hero_card(self) -> Gtk.Box:
+        card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
+        card.add_css_class("connected-card")
 
-        self._backend_label = Gtk.Label(label="DNS backend: checking...")
-        self._backend_label.set_xalign(0)
-        self._backend_label.set_wrap(True)
-        self._backend_label.add_css_class("dns-muted")
+        self._hero_icon = Gtk.Image.new_from_icon_name("network-server-symbolic")
+        self._hero_icon.set_pixel_size(28)
+        self._hero_icon.add_css_class("signal-excellent")
 
-        self._active_ns_label = Gtk.Label(label="Active servers: -")
-        self._active_ns_label.set_xalign(0)
-        self._active_ns_label.set_wrap(True)
-        self._active_ns_label.add_css_class("dns-muted")
+        text_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        text_box.set_hexpand(True)
 
-        card.append(self._conn_label)
-        card.append(self._backend_label)
-        card.append(self._active_ns_label)
+        title_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self._conn_label = Gtk.Label(label="Checking connection...")
+        self._conn_label.set_halign(Gtk.Align.START)
+        self._conn_label.add_css_class("connected-ssid")
+
+        self._badge_label = Gtk.Label(label="")
+        self._badge_label.set_halign(Gtk.Align.START)
+        self._badge_label.add_css_class("connected-ssid-freq")
+
+        title_row.append(self._conn_label)
+        title_row.append(self._badge_label)
+
+        self._status_sub = Gtk.Label(label="Automatic (DHCP)")
+        self._status_sub.set_halign(Gtk.Align.START)
+        self._status_sub.set_ellipsize(3)
+        self._status_sub.add_css_class("dns-muted")
+
+        text_box.append(title_row)
+        text_box.append(self._status_sub)
+
+        self._lock_icon = Gtk.Image.new_from_icon_name("channel-secure-symbolic")
+        self._lock_icon.set_pixel_size(18)
+        self._lock_icon.set_opacity(0.85)
+        self._lock_icon.set_visible(False)
+
+        card.append(self._hero_icon)
+        card.append(text_box)
+        card.append(self._lock_icon)
         return card
 
-    def _build_private_dns_card(self) -> Gtk.Box:
-        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        card.add_css_class("dns-card")
+    def _build_encryption_row(self) -> Gtk.Box:
+        wrapper = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
 
-        heading = Gtk.Label(label="Private DNS Mode")
-        heading.set_xalign(0)
-        heading.add_css_class("dns-card-title")
-        card.append(heading)
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        label = Gtk.Label(label="Mode")
+        label.set_halign(Gtk.Align.START)
+        label.set_hexpand(True)
+        label.add_css_class("dns-section-label")
 
-        self._dot_off_radio = Gtk.CheckButton(label="Off")
-        self._dot_auto_radio = Gtk.CheckButton(label="Automatic (opportunistic DoT)")
-        self._dot_strict_radio = Gtk.CheckButton(label="Private DNS provider hostname")
+        segmented = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        segmented.add_css_class("dns-segmented")
+        for mode, text in (
+            (DOT_MODE_OFF, "Off"),
+            (DOT_MODE_OPPORTUNISTIC, "Auto"),
+            (DOT_MODE_STRICT, "Hostname"),
+        ):
+            btn = Gtk.Button(label=text)
+            btn.add_css_class("dns-segment-btn")
+            btn.connect("clicked", lambda _b, m=mode: self._set_dot_mode(m))
+            self._dot_buttons[mode] = btn
+            segmented.append(btn)
 
-        self._dot_auto_radio.set_group(self._dot_off_radio)
-        self._dot_strict_radio.set_group(self._dot_off_radio)
-        self._dot_off_radio.set_active(True)
-
-        for radio in (self._dot_off_radio, self._dot_auto_radio, self._dot_strict_radio):
-            radio.add_css_class("dns-radio")
-            radio.connect("toggled", lambda _btn: self._sync_dot_controls())
-            card.append(radio)
-
-        self._hostname_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        self._hostname_box.set_margin_top(2)
-
-        host_caption = Gtk.Label(label="Hostname")
-        host_caption.set_xalign(0)
-        host_caption.add_css_class("dns-field-label")
+        header.append(label)
+        header.append(segmented)
+        wrapper.append(header)
 
         self._hostname_entry = Gtk.Entry()
         self._hostname_entry.set_placeholder_text("family.adguard-dns.com")
-        self._hostname_entry.add_css_class("dns-entry")
+        self._hostname_entry.add_css_class("password-entry")
+        self._hostname_entry.set_visible(False)
+        wrapper.append(self._hostname_entry)
 
-        chips = Gtk.FlowBox()
-        chips.set_selection_mode(Gtk.SelectionMode.NONE)
-        chips.set_row_spacing(4)
-        chips.set_column_spacing(4)
-        chips.set_max_children_per_line(3)
+        return wrapper
 
-        quick_hosts = (
-            ("AdGuard", "dns.adguard-dns.com"),
-            ("Family", "family.adguard-dns.com"),
-            ("Unfiltered", "unfiltered.adguard-dns.com"),
-            ("Cloudflare", "one.one.one.one"),
-            ("Quad9", "dns.quad9.net"),
-        )
-        for label, host in quick_hosts:
-            chip = Gtk.Button(label=label)
-            chip.add_css_class("dns-chip")
-            chip.connect("clicked", lambda _btn, h=host: self._apply_quick_hostname(h))
-            chips.append(chip)
+    def _build_providers_section(self) -> Gtk.Box:
+        section = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
 
-        self._hostname_box.append(host_caption)
-        self._hostname_box.append(self._hostname_entry)
-        self._hostname_box.append(chips)
-        card.append(self._hostname_box)
+        heading = Gtk.Label(label="Providers")
+        heading.set_halign(Gtk.Align.START)
+        heading.add_css_class("networks-title")
+        section.append(heading)
 
-        self._dot_warning_label = Gtk.Label(
-            label=(
-                "Encrypted Private DNS requires NetworkManager to use the "
-                "systemd-resolved plugin. Configure dns=systemd-resolved in "
-                "/etc/NetworkManager/conf.d/dns.conf to enable DoT."
-            )
-        )
-        self._dot_warning_label.set_xalign(0)
-        self._dot_warning_label.set_wrap(True)
-        self._dot_warning_label.add_css_class("dns-warning")
-        self._dot_warning_label.set_visible(False)
-        card.append(self._dot_warning_label)
+        list_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        for key, title, subtitle in PROVIDER_ITEMS:
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            row.add_css_class("network-item")
 
-        note = Gtk.Label(
-            label="Plain DNS uses IPv4/IPv6 servers directly. DoT encrypts queries via TLS."
-        )
-        note.set_xalign(0)
-        note.set_wrap(True)
-        note.add_css_class("dns-muted")
-        card.append(note)
-        return card
+            text_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            text_box.set_hexpand(True)
 
-    def _build_servers_card(self) -> Gtk.Box:
-        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        card.add_css_class("dns-card")
+            name_label = Gtk.Label(label=title)
+            name_label.set_halign(Gtk.Align.START)
+            name_label.add_css_class("connected-ssid")
 
-        heading = Gtk.Label(label="DNS Provider & Servers")
-        heading.set_xalign(0)
-        heading.add_css_class("dns-card-title")
-        card.append(heading)
+            desc_label = Gtk.Label(label=subtitle)
+            desc_label.set_halign(Gtk.Align.START)
+            desc_label.add_css_class("dns-muted")
 
-        self._preset_keys = ["custom", *DNS_PRESETS.keys()]
-        preset_labels = ["Custom / Manual"] + [DNS_PRESETS[k]["label"] for k in DNS_PRESETS]
-        self._preset_dropdown = Gtk.DropDown.new_from_strings(preset_labels)
-        self._preset_dropdown.add_css_class("dns-dropdown")
-        self._preset_dropdown.connect("notify::selected", self._on_preset_selected)
-        card.append(self._preset_dropdown)
+            text_box.append(name_label)
+            text_box.append(desc_label)
 
-        v4_label = Gtk.Label(label="IPv4 DNS Servers")
-        v4_label.set_xalign(0)
-        v4_label.add_css_class("dns-field-label")
-        self._ipv4_entry = Gtk.Entry()
-        self._ipv4_entry.set_placeholder_text("94.140.14.14, 94.140.15.15")
-        self._ipv4_entry.add_css_class("dns-entry")
+            check = Gtk.Image.new_from_icon_name("object-select-symbolic")
+            check.set_pixel_size(16)
+            check.set_visible(False)
 
-        v6_label = Gtk.Label(label="IPv6 DNS Servers")
-        v6_label.set_xalign(0)
-        v6_label.add_css_class("dns-field-label")
-        self._ipv6_entry = Gtk.Entry()
-        self._ipv6_entry.set_placeholder_text("2a10:50c0::ad1:ff, 2a10:50c0::ad2:ff")
-        self._ipv6_entry.add_css_class("dns-entry")
+            row.append(text_box)
+            row.append(check)
 
-        card.append(v4_label)
-        card.append(self._ipv4_entry)
-        card.append(v6_label)
-        card.append(self._ipv6_entry)
-        return card
+            click = Gtk.GestureClick()
+            click.connect("released", lambda *_, k=key: self._select_provider(k))
+            row.add_controller(click)
+
+            self._provider_rows[key] = row
+            self._provider_checks[key] = check
+            list_box.append(row)
+
+        section.append(list_box)
+        return section
 
     def _build_advanced_expander(self) -> Gtk.Expander:
-        expander = Gtk.Expander(label="Advanced DNS Options")
-        expander.add_css_class("dns-card")
+        self._advanced_expander = Gtk.Expander(label="Advanced")
+        self._advanced_expander.add_css_class("dns-expander")
 
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        body.set_margin_top(8)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        body.set_margin_top(10)
+
+        v4_label = Gtk.Label(label="IPv4 DNS servers")
+        v4_label.set_xalign(0)
+        v4_label.add_css_class("dns-muted")
+        self._ipv4_entry = Gtk.Entry()
+        self._ipv4_entry.set_placeholder_text("94.140.14.15, 94.140.15.16")
+        self._ipv4_entry.add_css_class("dns-entry")
+
+        v6_label = Gtk.Label(label="IPv6 DNS servers")
+        v6_label.set_xalign(0)
+        v6_label.add_css_class("dns-muted")
+        self._ipv6_entry = Gtk.Entry()
+        self._ipv6_entry.set_placeholder_text("2a10:50c0::bad1:ff, 2a10:50c0::bad2:ff")
+        self._ipv6_entry.add_css_class("dns-entry")
 
         ignore_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         ignore_label = Gtk.Label(label="Ignore automatic (DHCP) DNS")
         ignore_label.set_xalign(0)
         ignore_label.set_hexpand(True)
+        ignore_label.add_css_class("dns-muted")
         self._ignore_auto_switch = Gtk.Switch()
         self._ignore_auto_switch.set_active(True)
         ignore_row.append(ignore_label)
         ignore_row.append(self._ignore_auto_switch)
 
-        priority_label = Gtk.Label(label="DNS priority (negative = exclusive)")
+        priority_label = Gtk.Label(label="Priority (negative = exclusive)")
         priority_label.set_xalign(0)
-        priority_label.add_css_class("dns-field-label")
+        priority_label.add_css_class("dns-muted")
         self._priority_entry = Gtk.Entry()
         self._priority_entry.set_text("-1")
-        self._priority_entry.set_placeholder_text("-1")
         self._priority_entry.add_css_class("dns-entry")
 
         search_label = Gtk.Label(label="Search domains")
         search_label.set_xalign(0)
-        search_label.add_css_class("dns-field-label")
+        search_label.add_css_class("dns-muted")
         self._search_entry = Gtk.Entry()
-        self._search_entry.set_placeholder_text("home.arpa, local.lan")
+        self._search_entry.set_placeholder_text("home.arpa")
         self._search_entry.add_css_class("dns-entry")
 
-        body.append(ignore_row)
-        body.append(priority_label)
-        body.append(self._priority_entry)
-        body.append(search_label)
-        body.append(self._search_entry)
-        expander.set_child(body)
-        return expander
+        for widget in (
+            v4_label,
+            self._ipv4_entry,
+            v6_label,
+            self._ipv6_entry,
+            ignore_row,
+            priority_label,
+            self._priority_entry,
+            search_label,
+            self._search_entry,
+        ):
+            body.append(widget)
 
-    def _build_action_row(self) -> Gtk.Box:
-        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self._advanced_expander.set_child(body)
+        return self._advanced_expander
+
+    def _build_footer_actions(self) -> Gtk.Box:
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         row.set_halign(Gtk.Align.END)
 
         self._reset_btn = Gtk.Button(label="Reset")
@@ -262,69 +302,72 @@ class DnsPage(Gtk.ScrolledWindow):
         row.append(self._save_btn)
         return row
 
-    def _apply_quick_hostname(self, hostname: str):
-        self._hostname_entry.set_text(hostname)
-        preset_key, preset = find_preset_for_hostname(hostname)
-        if preset_key and preset:
-            self._is_updating_controls = True
-            self._preset_dropdown.set_selected(self._preset_keys.index(preset_key))
+    def _set_dot_mode(self, mode: int):
+        self._dot_mode = mode
+        if mode in (DOT_MODE_OPPORTUNISTIC, DOT_MODE_STRICT):
+            self._ignore_auto_switch.set_active(True)
+        self._sync_dot_ui()
+
+    def _sync_dot_ui(self):
+        for mode, btn in self._dot_buttons.items():
+            if mode == self._dot_mode:
+                btn.add_css_class("dns-segment-btn-active")
+            else:
+                btn.remove_css_class("dns-segment-btn-active")
+        self._hostname_entry.set_visible(self._dot_mode == DOT_MODE_STRICT)
+
+    def _select_provider(self, key: str):
+        self._selected_provider = key
+        for item_key, check in self._provider_checks.items():
+            row = self._provider_rows[item_key]
+            is_selected = item_key == key
+            check.set_visible(is_selected)
+            if is_selected:
+                row.add_css_class("dns-row-selected")
+            else:
+                row.remove_css_class("dns-row-selected")
+
+        if key == "auto":
+            self._ipv4_entry.set_text("")
+            self._ipv6_entry.set_text("")
+            self._hostname_entry.set_text("")
+            self._ignore_auto_switch.set_active(False)
+            self._set_dot_mode(DOT_MODE_OFF)
+        elif key == "custom":
+            self._ignore_auto_switch.set_active(True)
+            self._advanced_expander.set_expanded(True)
+        elif key in DNS_PRESETS:
+            preset = DNS_PRESETS[key]
             self._ipv4_entry.set_text(", ".join(preset["ipv4"]))
             self._ipv6_entry.set_text(", ".join(preset["ipv6"]))
+            self._hostname_entry.set_text(preset.get("dot_hostname") or "")
             self._ignore_auto_switch.set_active(True)
-            self._is_updating_controls = False
-
-    def _on_preset_selected(self, dropdown, _param):
-        if self._is_updating_controls:
-            return
-        index = dropdown.get_selected()
-        if index <= 0 or index >= len(self._preset_keys):
-            return
-        key = self._preset_keys[index]
-        preset = DNS_PRESETS[key]
-        self._ipv4_entry.set_text(", ".join(preset["ipv4"]))
-        self._ipv6_entry.set_text(", ".join(preset["ipv6"]))
-        self._ignore_auto_switch.set_active(True)
-        if preset.get("dot_hostname"):
-            self._hostname_entry.set_text(preset["dot_hostname"])
-
-    def _selected_dot_mode(self) -> int:
-        if self._dot_strict_radio.get_active():
-            return DOT_MODE_STRICT
-        if self._dot_auto_radio.get_active():
-            return DOT_MODE_OPPORTUNISTIC
-        return DOT_MODE_OFF
-
-    def _sync_dot_controls(self):
-        is_strict = self._dot_strict_radio.get_active()
-        self._hostname_box.set_visible(is_strict)
-        plugin_mode = self._current_info.get("plugin_mode") or "unknown"
-        needs_resolved = self._selected_dot_mode() in (DOT_MODE_OPPORTUNISTIC, DOT_MODE_STRICT)
-        self._dot_warning_label.set_visible(
-            needs_resolved and plugin_mode not in ("systemd-resolved", "unknown")
-        )
 
     def _set_feedback(self, message: str, *, is_error: bool = False):
         if not message:
             self._feedback_label.set_visible(False)
             return
         self._feedback_label.set_text(message)
-        if is_error:
-            self._feedback_label.add_css_class("inline-error")
-            self._feedback_label.remove_css_class("dns-success")
-        else:
-            self._feedback_label.add_css_class("dns-success")
-            self._feedback_label.remove_css_class("inline-error")
+        self._feedback_label.remove_css_class("inline-error")
+        self._feedback_label.remove_css_class("dns-success")
+        self._feedback_label.add_css_class("inline-error" if is_error else "dns-success")
         self._feedback_label.set_visible(True)
 
     def _set_busy(self, is_busy: bool):
         self._save_btn.set_sensitive(not is_busy)
         self._reset_btn.set_sensitive(not is_busy)
+        self._refresh_btn.set_sensitive(not is_busy)
+        self._spinner.set_visible(is_busy)
+        if is_busy:
+            self._spinner.start()
+        else:
+            self._spinner.stop()
 
     def refresh(self):
         if self._is_loading:
             return
         self._is_loading = True
-        self._conn_label.set_text("Loading active connection...")
+        self._set_busy(True)
 
         def worker():
             info = NetworkManager.get_dns()
@@ -334,24 +377,29 @@ class DnsPage(Gtk.ScrolledWindow):
 
     def _apply_loaded_info(self, info: dict) -> bool:
         self._is_loading = False
+        self._set_busy(False)
         self._current_info = info or {}
-        self._is_updating_controls = True
 
-        conn = info.get("connection") or "No active Wi-Fi connection"
+        conn = info.get("connection") or "Not connected"
         iface = info.get("device_interface")
-        state = "Active" if info.get("is_active") else "Inactive"
-        self._conn_label.set_text(f"{conn} ({iface})" if iface else conn)
+        plugin = info.get("plugin_mode") or "default"
+        dot_mode = info.get("dot_mode", DOT_MODE_DEFAULT)
 
-        plugin = info.get("plugin_mode") or "unknown"
-        rc_manager = info.get("rc_manager") or "unknown"
-        self._backend_label.set_text(f"State: {state}  |  Plugin: {plugin}  |  RC: {rc_manager}")
+        self._conn_label.set_text(conn)
+        self._badge_label.set_text(iface or "")
 
         active_servers = self._extract_active_servers(info)
-        self._active_ns_label.set_text(
-            f"Active servers: {', '.join(active_servers)}"
-            if active_servers
-            else "Active servers: Automatic (DHCP)"
-        )
+        if active_servers:
+            sub_text = ", ".join(active_servers)
+        else:
+            sub_text = "Automatic (DHCP)"
+
+        if dot_mode == DOT_MODE_STRICT:
+            sub_text = f"{sub_text} · Private DNS"
+        elif dot_mode == DOT_MODE_OPPORTUNISTIC:
+            sub_text = f"{sub_text} · Auto DoT"
+        self._status_sub.set_text(f"{sub_text} · {plugin}")
+        self._lock_icon.set_visible(dot_mode in (DOT_MODE_OPPORTUNISTIC, DOT_MODE_STRICT))
 
         self._ipv4_entry.set_text(", ".join(info.get("ipv4_dns") or []))
         self._ipv6_entry.set_text(", ".join(info.get("ipv6_dns") or []))
@@ -361,20 +409,31 @@ class DnsPage(Gtk.ScrolledWindow):
         self._priority_entry.set_text(str(priority) if priority is not None else "-1")
         self._search_entry.set_text(", ".join(info.get("dns_search") or []))
 
-        dot_mode = info.get("dot_mode", DOT_MODE_DEFAULT)
         if dot_mode == DOT_MODE_STRICT:
-            self._dot_strict_radio.set_active(True)
+            self._dot_mode = DOT_MODE_STRICT
         elif dot_mode == DOT_MODE_OPPORTUNISTIC:
-            self._dot_auto_radio.set_active(True)
+            self._dot_mode = DOT_MODE_OPPORTUNISTIC
         else:
-            self._dot_off_radio.set_active(True)
+            self._dot_mode = DOT_MODE_OFF
+        self._sync_dot_ui()
 
         preset = info.get("preset")
-        selected = self._preset_keys.index(preset) if preset in self._preset_keys else 0
-        self._preset_dropdown.set_selected(selected)
+        if preset in self._provider_rows:
+            self._selected_provider = preset
+        elif info.get("ipv4_dns") or info.get("ipv6_dns"):
+            self._selected_provider = "custom"
+        else:
+            self._selected_provider = "auto"
 
-        self._is_updating_controls = False
-        self._sync_dot_controls()
+        for item_key, check in self._provider_checks.items():
+            row = self._provider_rows[item_key]
+            is_selected = item_key == self._selected_provider
+            check.set_visible(is_selected)
+            if is_selected:
+                row.add_css_class("dns-row-selected")
+            else:
+                row.remove_css_class("dns-row-selected")
+
         return False
 
     @staticmethod
@@ -393,7 +452,10 @@ class DnsPage(Gtk.ScrolledWindow):
         return list(info.get("ipv4_dns") or []) + list(info.get("ipv6_dns") or [])
 
     def _on_save_clicked(self):
-        dot_mode = self._selected_dot_mode()
+        if self._selected_provider == "auto" and self._dot_mode == DOT_MODE_OFF:
+            self._on_reset_clicked()
+            return
+
         raw_v4 = self._ipv4_entry.get_text().strip()
         raw_v6 = self._ipv6_entry.get_text().strip()
         raw_host = self._hostname_entry.get_text().strip()
@@ -406,33 +468,95 @@ class DnsPage(Gtk.ScrolledWindow):
             extra_v4, v6_servers = validate_dns_servers(split_dns_tokens(raw_v6))
             v4_servers = list(dict.fromkeys(v4_servers + extra_v4))
             v6_servers = list(dict.fromkeys(v6_servers + extra_v6))
-            hostname = validate_dot_hostname(raw_host) if dot_mode == DOT_MODE_STRICT else None
+            hostname = (
+                validate_dot_hostname(raw_host) if self._dot_mode == DOT_MODE_STRICT else None
+            )
         except ValueError as error:
             self._set_feedback(str(error), is_error=True)
             return
 
-        if dot_mode == DOT_MODE_STRICT and not hostname:
+        if self._dot_mode == DOT_MODE_STRICT and not hostname:
             self._set_feedback("Enter a Private DNS provider hostname.", is_error=True)
             return
 
-        if dot_mode == DOT_MODE_STRICT and hostname and not v4_servers and not v6_servers:
+        if self._dot_mode == DOT_MODE_STRICT and hostname and not v4_servers and not v6_servers:
             _, preset = find_preset_for_hostname(hostname)
             if preset:
                 v4_servers = list(preset["ipv4"])
                 v6_servers = list(preset["ipv6"])
 
+        payload = {
+            "v4": v4_servers,
+            "v6": v6_servers,
+            "dot": self._dot_mode,
+            "dot_hostname": hostname,
+            "ignore_auto": ignore_auto,
+            "dns_priority": raw_priority,
+            "dns_search": raw_search if raw_search else [],
+        }
+
+        needs_resolved = self._dot_mode in (DOT_MODE_OPPORTUNISTIC, DOT_MODE_STRICT)
+        plugin_mode = self._current_info.get("plugin_mode") or "default"
+        if needs_resolved and plugin_mode != "systemd-resolved":
+            self._prompt_enable_resolved(plugin_mode, payload)
+            return
+
+        self._apply_dns_payload(payload)
+
+    def _prompt_enable_resolved(self, current_mode: str, payload: dict):
+        def on_decision(should_enable: bool):
+            if not should_enable:
+                self._set_feedback(
+                    "Encrypted Private DNS needs systemd-resolved. "
+                    "Switch Mode to Off for plain DNS.",
+                    is_error=True,
+                )
+                return
+            self._enable_resolved_then_save(payload)
+
+        DialogBox(self.parent, "", on_decision).private_dns_setup(current_mode)
+
+    def _enable_resolved_then_save(self, payload: dict):
+        self._set_busy(True)
+        self._set_feedback("Enabling systemd-resolved...")
+
+        def worker():
+            setup_result = enable_systemd_resolved()
+            if not setup_result.get("success"):
+                GLib.idle_add(self._on_action_complete, setup_result)
+                return
+
+            for _ in range(20):
+                if NetworkManager.dns_plugin_mode() == "systemd-resolved":
+                    break
+                time.sleep(0.5)
+
+            result = NetworkManager.set_dns(
+                payload["v4"],
+                payload["v6"],
+                dot=payload["dot"],
+                dot_hostname=payload["dot_hostname"],
+                ignore_auto=payload["ignore_auto"],
+                dns_priority=payload["dns_priority"],
+                dns_search=payload["dns_search"],
+            )
+            GLib.idle_add(self._on_action_complete, result)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _apply_dns_payload(self, payload: dict):
         self._set_busy(True)
         self._set_feedback("Applying DNS settings...")
 
         def worker():
             result = NetworkManager.set_dns(
-                v4_servers,
-                v6_servers,
-                dot=dot_mode,
-                dot_hostname=hostname,
-                ignore_auto=ignore_auto,
-                dns_priority=raw_priority,
-                dns_search=raw_search if raw_search else [],
+                payload["v4"],
+                payload["v6"],
+                dot=payload["dot"],
+                dot_hostname=payload["dot_hostname"],
+                ignore_auto=payload["ignore_auto"],
+                dns_priority=payload["dns_priority"],
+                dns_search=payload["dns_search"],
             )
             GLib.idle_add(self._on_action_complete, result)
 
@@ -440,7 +564,7 @@ class DnsPage(Gtk.ScrolledWindow):
 
     def _on_reset_clicked(self):
         self._set_busy(True)
-        self._set_feedback("Resetting DNS settings...")
+        self._set_feedback("Resetting DNS to automatic...")
 
         def worker():
             result = NetworkManager.reset_dns()
@@ -452,8 +576,6 @@ class DnsPage(Gtk.ScrolledWindow):
         self._set_busy(False)
         if result.get("success"):
             message = result.get("message") or "DNS settings updated"
-            if result.get("note"):
-                message = f"{message}\n{result['note']}"
             if result.get("warning"):
                 message = f"{message}\n{result['warning']}"
             self._set_feedback(message, is_error=False)

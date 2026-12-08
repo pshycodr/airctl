@@ -3,7 +3,7 @@ from gi.repository import Gtk
 
 class NavPill(Gtk.Box):
     def __init__(self, on_select):
-        super().__init__(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        super().__init__(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
         self._on_select = on_select
         self._buttons: dict[str, Gtk.Button] = {}
         self._active_tab = "wifi"
@@ -26,7 +26,7 @@ class NavPill(Gtk.Box):
         content.set_halign(Gtk.Align.CENTER)
 
         icon = Gtk.Image.new_from_icon_name(icon_name)
-        icon.set_pixel_size(15)
+        icon.set_pixel_size(14)
 
         text = Gtk.Label(label=label)
         text.add_css_class("nav-pill-label")

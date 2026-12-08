@@ -81,7 +81,7 @@ def build_main_layout(window):
         "",
     )
 
-    window.dns_page = DnsPage()
+    window.dns_page = DnsPage(window)
 
     dns_container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
     dns_container.set_spacing(0)
