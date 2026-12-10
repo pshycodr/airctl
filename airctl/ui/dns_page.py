@@ -486,6 +486,7 @@ class DnsPage(Gtk.Box):
                 v6_servers = list(preset["ipv6"])
 
         payload = {
+            "connection": self._current_info.get("connection") or None,
             "v4": v4_servers,
             "v6": v6_servers,
             "dot": self._dot_mode,
@@ -526,8 +527,12 @@ class DnsPage(Gtk.Box):
                 GLib.idle_add(self._on_action_complete, setup_result)
                 return
 
-            for _ in range(20):
-                if NetworkManager.dns_plugin_mode() == "systemd-resolved":
+            GLib.idle_add(self._set_feedback, "Restarting NetworkManager and applying DNS...")
+
+            for _ in range(30):
+                plugin_ready = NetworkManager.dns_plugin_mode() == "systemd-resolved"
+                active = NetworkManager.get_active_network_info()
+                if plugin_ready and active.connection:
                     break
                 time.sleep(0.5)
 
@@ -539,6 +544,7 @@ class DnsPage(Gtk.Box):
                 ignore_auto=payload["ignore_auto"],
                 dns_priority=payload["dns_priority"],
                 dns_search=payload["dns_search"],
+                connection=payload.get("connection"),
             )
             GLib.idle_add(self._on_action_complete, result)
 
