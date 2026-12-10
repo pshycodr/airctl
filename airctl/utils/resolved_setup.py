@@ -36,17 +36,27 @@ def enable_systemd_resolved() -> dict:
     except Exception as error:
         return {"success": False, "message": f"Failed to run setup: {error}"}
 
-    if completed.returncode in (126, 127):
+    if completed.returncode == 126:
         return {"success": False, "cancelled": True, "message": "Setup cancelled."}
 
     if completed.returncode != 0:
         detail = (completed.stderr or completed.stdout or "").strip()
-        if "no authentication agent" in detail.lower():
+        lowered = detail.lower()
+        if (
+            "no authentication agent" in lowered
+            or "error executing command" in lowered
+            or "not authorized" in lowered
+            or completed.returncode == 127
+        ):
             return {
                 "success": False,
                 "message": (
-                    "No graphical polkit agent is running. Start one or run:\n"
-                    f'sudo sh -c "{SETUP_COMMAND}"'
+                    "Could not open a password prompt (no graphical polkit agent running). "
+                    "Run this in a terminal once:\n"
+                    "printf '[main]\\ndns=systemd-resolved\\n' | "
+                    "sudo tee /etc/NetworkManager/conf.d/dns.conf && "
+                    "sudo systemctl enable --now systemd-resolved && "
+                    "sudo systemctl restart NetworkManager"
                 ),
             }
         message = (
