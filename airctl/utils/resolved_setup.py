@@ -24,9 +24,11 @@ def enable_systemd_resolved() -> dict:
     try:
         completed = subprocess.run(
             [pkexec, "sh", "-c", SETUP_COMMAND],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=120,
+            start_new_session=True,
             check=False,
         )
     except subprocess.TimeoutExpired:
@@ -39,6 +41,14 @@ def enable_systemd_resolved() -> dict:
 
     if completed.returncode != 0:
         detail = (completed.stderr or completed.stdout or "").strip()
+        if "no authentication agent" in detail.lower():
+            return {
+                "success": False,
+                "message": (
+                    "No graphical polkit agent is running. Start one or run:\n"
+                    f'sudo sh -c "{SETUP_COMMAND}"'
+                ),
+            }
         message = (
             f"Failed to enable systemd-resolved: {detail}"
             if detail
