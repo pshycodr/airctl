@@ -504,24 +504,24 @@ class DnsPage(Gtk.Box):
         self._apply_dns_payload(payload)
 
     def _prompt_enable_resolved(self, current_mode: str, payload: dict):
-        def on_decision(should_enable: bool):
-            if not should_enable:
+        def on_decision(password: str | None):
+            if not password:
                 self._set_feedback(
                     "Encrypted Private DNS needs systemd-resolved. "
                     "Switch Mode to Off for plain DNS.",
                     is_error=True,
                 )
                 return
-            self._enable_resolved_then_save(payload)
+            self._enable_resolved_then_save(payload, password)
 
         DialogBox(self.parent, "", on_decision).private_dns_setup(current_mode)
 
-    def _enable_resolved_then_save(self, payload: dict):
+    def _enable_resolved_then_save(self, payload: dict, password: str):
         self._set_busy(True)
         self._set_feedback("Enabling systemd-resolved...")
 
         def worker():
-            setup_result = enable_systemd_resolved()
+            setup_result = enable_systemd_resolved(password)
             if not setup_result.get("success"):
                 GLib.idle_add(self._on_action_complete, setup_result)
                 return

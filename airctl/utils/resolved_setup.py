@@ -9,7 +9,51 @@ SETUP_COMMAND = (
 )
 
 
-def enable_systemd_resolved() -> dict:
+def _run_with_sudo(password: str) -> dict:
+    sudo = shutil.which("sudo")
+    if not sudo:
+        return {
+            "success": False,
+            "message": "sudo is not available. Enable systemd-resolved manually.",
+        }
+
+    try:
+        completed = subprocess.run(
+            [sudo, "-S", "-k", "-p", "", "sh", "-c", SETUP_COMMAND],
+            input=f"{password}\n",
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return {"success": False, "message": "Timed out waiting for systemd-resolved setup."}
+    except Exception as error:
+        return {"success": False, "message": f"Failed to run setup: {error}"}
+
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout or "").strip()
+        lowered = detail.lower()
+        if (
+            "incorrect password" in lowered
+            or "sorry, try again" in lowered
+            or "authentication failure" in lowered
+        ):
+            return {"success": False, "message": "Incorrect password. Please try again."}
+        message = (
+            f"Failed to enable systemd-resolved: {detail}"
+            if detail
+            else "Failed to enable systemd-resolved."
+        )
+        return {"success": False, "message": message}
+
+    return {"success": True, "message": "Enabled systemd-resolved."}
+
+
+def enable_systemd_resolved(password: str | None = None) -> dict:
+    if password is not None:
+        return _run_with_sudo(password)
+
     pkexec = shutil.which("pkexec")
     if not pkexec:
         return {
@@ -62,7 +106,7 @@ def enable_systemd_resolved() -> dict:
         message = (
             f"Failed to enable systemd-resolved: {detail}"
             if detail
-            else ("Failed to enable systemd-resolved.")
+            else "Failed to enable systemd-resolved."
         )
         return {"success": False, "message": message}
 

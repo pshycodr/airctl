@@ -317,8 +317,7 @@ class DialogBox:
             label=(
                 f"Your system uses NetworkManager's '{current_mode}' DNS plugin, "
                 "which does not support encrypted DNS-over-TLS.\n\n"
-                "Airctl can switch it to systemd-resolved and restart NetworkManager "
-                "(requires your password)."
+                "Airctl can switch it to systemd-resolved and restart NetworkManager."
             )
         )
         message_label.set_halign(Gtk.Align.START)
@@ -329,13 +328,33 @@ class DialogBox:
         header_box.append(title_label)
         header_box.append(message_label)
 
+        entry_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        entry_box.set_margin_top(4)
+
+        entry_label = Gtk.Label(label="Password")
+        entry_label.set_halign(Gtk.Align.START)
+        entry_label.add_css_class("dns-muted")
+
+        password_entry = Gtk.PasswordEntry()
+        password_entry.set_show_peek_icon(True)
+        password_entry.add_css_class("password-entry")
+
+        error_label = Gtk.Label()
+        error_label.set_halign(Gtk.Align.START)
+        error_label.set_visible(False)
+        error_label.add_css_class("inline-error")
+
+        entry_box.append(entry_label)
+        entry_box.append(password_entry)
+        entry_box.append(error_label)
+
         button_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         button_box.set_halign(Gtk.Align.END)
         button_box.set_margin_top(12)
 
         finished = False
 
-        def finish(value: bool):
+        def finish(value: str | None):
             nonlocal finished
             if finished:
                 return
@@ -344,21 +363,33 @@ class DialogBox:
             if self.callback:
                 self.callback(value)
 
+        def submit():
+            password = password_entry.get_text()
+            if not password:
+                error_label.set_text("Enter your password to continue.")
+                error_label.set_visible(True)
+                return
+            finish(password)
+
+        password_entry.connect("changed", lambda *_: error_label.set_visible(False))
+        password_entry.connect("activate", lambda *_: submit())
+
         cancel_button = Gtk.Button(label="Cancel")
         cancel_button.add_css_class("dns-secondary-btn")
-        cancel_button.connect("clicked", lambda *_: finish(False))
+        cancel_button.connect("clicked", lambda *_: finish(None))
 
         enable_button = Gtk.Button(label="Enable systemd-resolved")
         enable_button.add_css_class("dns-primary-btn")
-        enable_button.connect("clicked", lambda *_: finish(True))
+        enable_button.connect("clicked", lambda *_: submit())
 
-        self.dialog_window.connect("close-request", lambda *_: finish(False))
+        self.dialog_window.connect("close-request", lambda *_: finish(None))
 
         button_box.append(cancel_button)
         button_box.append(enable_button)
 
         self.content_box.append(header_box)
+        self.content_box.append(entry_box)
         self.content_box.append(button_box)
 
         self.dialog_window.present()
-        enable_button.grab_focus()
+        password_entry.grab_focus()
