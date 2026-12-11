@@ -132,9 +132,12 @@ class DnsPage(Gtk.Box):
         heading.add_css_class("networks-title")
         section.append(heading)
 
+        radio_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=18)
+        radio_row.set_hexpand(True)
+
         self._radio_off = Gtk.CheckButton(label="Off")
         self._radio_auto = Gtk.CheckButton(label="Automatic")
-        self._radio_hostname = Gtk.CheckButton(label="Private DNS provider hostname")
+        self._radio_hostname = Gtk.CheckButton(label="Private DNS")
 
         self._radio_auto.set_group(self._radio_off)
         self._radio_hostname.set_group(self._radio_off)
@@ -149,10 +152,11 @@ class DnsPage(Gtk.Box):
         for mode, radio in self._mode_radios.items():
             radio.add_css_class("dns-radio-row")
             radio.connect("toggled", lambda btn, m=mode: self._on_mode_toggled(btn, m))
-            section.append(radio)
+            radio_row.append(radio)
 
-        self._hostname_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        self._hostname_box.set_margin_start(28)
+        section.append(radio_row)
+
+        self._hostname_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self._hostname_box.set_margin_top(2)
 
         host_label = Gtk.Label(label="Hostname")
@@ -167,23 +171,25 @@ class DnsPage(Gtk.Box):
         self._providers_expander.set_expanded(False)
         self._providers_expander.add_css_class("dns-expander")
 
-        providers_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        providers_list.set_margin_top(8)
+        providers_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        providers_list.set_margin_top(6)
 
         for key, preset in DNS_PRESETS.items():
             hostname = preset.get("dot_hostname")
             if not hostname:
                 continue
 
-            row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-            row.add_css_class("network-item")
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            row.set_hexpand(True)
+            row.add_css_class("dns-provider-item")
 
             name_label = Gtk.Label(label=preset["label"])
-            name_label.set_xalign(0)
-            name_label.add_css_class("connected-ssid")
+            name_label.set_halign(Gtk.Align.START)
+            name_label.set_hexpand(True)
+            name_label.add_css_class("dns-provider-name")
 
             host_sub = Gtk.Label(label=hostname)
-            host_sub.set_xalign(0)
+            host_sub.set_halign(Gtk.Align.END)
             host_sub.add_css_class("dns-muted")
 
             row.append(name_label)

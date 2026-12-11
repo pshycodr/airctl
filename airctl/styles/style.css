@@ -160,8 +160,25 @@
 }
 
 .dns-radio-row {
-    font-size: 14px;
-    padding: 4px 2px;
+    font-size: 13px;
+    padding: 2px 0;
+}
+
+.dns-provider-item {
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 10px;
+    padding: 8px 12px;
+    transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.dns-provider-item:hover {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.dns-provider-name {
+    font-size: 13px;
+    font-weight: 600;
 }
 
 .dns-expander {
