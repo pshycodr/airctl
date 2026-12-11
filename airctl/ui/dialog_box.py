@@ -313,6 +313,10 @@ class DialogBox:
         title_label.set_halign(Gtk.Align.START)
         title_label.add_css_class("networks-title")
 
+        why_expander = Gtk.Expander(label="Why needed?")
+        why_expander.set_expanded(False)
+        why_expander.add_css_class("dns-expander")
+
         message_label = Gtk.Label(
             label=(
                 f"Your system uses NetworkManager's '{current_mode}' DNS plugin, "
@@ -323,10 +327,12 @@ class DialogBox:
         message_label.set_halign(Gtk.Align.START)
         message_label.set_wrap(True)
         message_label.set_max_width_chars(42)
+        message_label.set_margin_top(6)
         message_label.add_css_class("dns-muted")
+        why_expander.set_child(message_label)
 
         header_box.append(title_label)
-        header_box.append(message_label)
+        header_box.append(why_expander)
 
         entry_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         entry_box.set_margin_top(4)
@@ -393,3 +399,36 @@ class DialogBox:
 
         self.dialog_window.present()
         password_entry.grab_focus()
+
+    def loading(self, message: str = "Please wait..."):
+        if self._shown:
+            return self
+        self._shown = True
+
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+        row.set_valign(Gtk.Align.CENTER)
+
+        spinner = Gtk.Spinner()
+        spinner.set_size_request(24, 24)
+        spinner.start()
+
+        self._loading_label = Gtk.Label(label=message)
+        self._loading_label.set_halign(Gtk.Align.START)
+        self._loading_label.set_wrap(True)
+        self._loading_label.set_max_width_chars(38)
+
+        row.append(spinner)
+        row.append(self._loading_label)
+
+        self.content_box.append(row)
+        self.dialog_window.set_deletable(False)
+        self.dialog_window.present()
+        return self
+
+    def update_loading(self, message: str):
+        if hasattr(self, "_loading_label"):
+            self._loading_label.set_text(message)
+
+    def close(self):
+        if self.dialog_window:
+            self.dialog_window.destroy()

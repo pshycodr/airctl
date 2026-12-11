@@ -453,8 +453,24 @@ class DnsPage(Gtk.Box):
 
         DialogBox(self.parent, "", on_decision).private_dns_setup(current_mode)
 
+    def _show_loading(self, message: str):
+        self._close_loading()
+        self._loading_dialog = DialogBox(self.parent, "", None).loading(message)
+
+    def _update_loading(self, message: str) -> bool:
+        if getattr(self, "_loading_dialog", None):
+            self._loading_dialog.update_loading(message)
+        return False
+
+    def _close_loading(self):
+        dialog = getattr(self, "_loading_dialog", None)
+        if dialog:
+            dialog.close()
+            self._loading_dialog = None
+
     def _enable_resolved_then_save(self, payload: dict, password: str):
         self._set_busy(True)
+        self._show_loading("Enabling systemd-resolved...")
 
         def worker():
             setup_result = enable_systemd_resolved(password)
@@ -462,12 +478,16 @@ class DnsPage(Gtk.Box):
                 GLib.idle_add(self._on_action_complete, setup_result)
                 return
 
+            GLib.idle_add(self._update_loading, "Restarting NetworkManager...")
+
             for _ in range(30):
                 plugin_ready = NetworkManager.dns_plugin_mode() == "systemd-resolved"
                 active = NetworkManager.get_active_network_info()
                 if plugin_ready and active.connection:
                     break
                 time.sleep(0.5)
+
+            GLib.idle_add(self._update_loading, "Applying DNS settings...")
 
             result = NetworkManager.set_dns(
                 payload["v4"],
@@ -485,6 +505,7 @@ class DnsPage(Gtk.Box):
 
     def _apply_dns_payload(self, payload: dict):
         self._set_busy(True)
+        self._show_loading("Applying DNS settings...")
 
         def worker():
             result = NetworkManager.set_dns(
@@ -503,6 +524,7 @@ class DnsPage(Gtk.Box):
 
     def _on_reset_clicked(self):
         self._set_busy(True)
+        self._show_loading("Resetting DNS to automatic...")
 
         def worker():
             result = NetworkManager.reset_dns(
@@ -513,6 +535,7 @@ class DnsPage(Gtk.Box):
         threading.Thread(target=worker, daemon=True).start()
 
     def _on_action_complete(self, result: dict) -> bool:
+        self._close_loading()
         self._set_busy(False)
         if result.get("success"):
             message = result.get("message") or "DNS settings updated"
