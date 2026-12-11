@@ -316,6 +316,7 @@ class DialogBox:
         why_expander = Gtk.Expander(label="Why needed?")
         why_expander.set_expanded(False)
         why_expander.add_css_class("dns-expander")
+        why_expander.add_css_class("dns-why-expander")
 
         message_label = Gtk.Label(
             label=(
