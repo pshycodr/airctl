@@ -313,27 +313,7 @@ class DialogBox:
         title_label.set_halign(Gtk.Align.START)
         title_label.add_css_class("networks-title")
 
-        why_expander = Gtk.Expander(label="Why needed?")
-        why_expander.set_expanded(False)
-        why_expander.add_css_class("dns-expander")
-        why_expander.add_css_class("dns-why-expander")
-
-        message_label = Gtk.Label(
-            label=(
-                f"Your system uses NetworkManager's '{current_mode}' DNS plugin, "
-                "which does not support encrypted DNS-over-TLS.\n\n"
-                "Airctl can switch it to systemd-resolved and restart NetworkManager."
-            )
-        )
-        message_label.set_halign(Gtk.Align.START)
-        message_label.set_wrap(True)
-        message_label.set_max_width_chars(42)
-        message_label.set_margin_top(6)
-        message_label.add_css_class("dns-muted")
-        why_expander.set_child(message_label)
-
         header_box.append(title_label)
-        header_box.append(why_expander)
 
         entry_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         entry_box.set_margin_top(4)
@@ -355,9 +335,44 @@ class DialogBox:
         entry_box.append(password_entry)
         entry_box.append(error_label)
 
+        why_label = Gtk.Label(label="Why needed?")
+        why_label.add_css_class("dns-why-label")
+
+        why_expander = Gtk.Expander()
+        why_expander.set_label_widget(why_label)
+        why_expander.set_halign(Gtk.Align.START)
+        why_expander.set_expanded(False)
+        why_expander.add_css_class("dns-expander")
+        why_expander.add_css_class("dns-why-expander")
+
+        message_label = Gtk.Label(
+            label=(
+                f"Your system uses NetworkManager's '{current_mode}' DNS plugin, "
+                "which does not support encrypted DNS-over-TLS.\n\n"
+                "Airctl can switch it to systemd-resolved and restart NetworkManager."
+            )
+        )
+        message_label.set_halign(Gtk.Align.START)
+        message_label.set_wrap(True)
+        message_label.set_max_width_chars(42)
+        message_label.set_margin_top(6)
+        message_label.add_css_class("dns-muted")
+        why_expander.set_child(message_label)
+
+        def resize_for_why(_expander, _param):
+            if not why_expander.get_expanded():
+                return
+            width = max(self.dialog_window.get_width(), 400)
+            content_height = self.content_box.get_preferred_size().natural_size.height
+            extra = message_label.get_preferred_size().natural_size.height + 12
+            desired_height = max(self.dialog_window.get_height(), content_height + extra)
+            self.dialog_window.set_size_request(width, desired_height)
+
+        why_expander.connect("notify::expanded", resize_for_why)
+
         button_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         button_box.set_halign(Gtk.Align.END)
-        button_box.set_margin_top(12)
+        button_box.set_margin_top(8)
 
         finished = False
 
@@ -396,6 +411,7 @@ class DialogBox:
 
         self.content_box.append(header_box)
         self.content_box.append(entry_box)
+        self.content_box.append(why_expander)
         self.content_box.append(button_box)
 
         self.dialog_window.present()

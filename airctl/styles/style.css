@@ -185,13 +185,13 @@
     padding: 2px 0;
 }
 
-.dns-why-expander > title {
-    font-size: 12px;
-    color: rgba(255, 255, 255, 0.62);
+.dns-why-label {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.48);
 }
 
-.dns-why-expander > title:hover {
-    color: rgba(255, 255, 255, 0.85);
+.dns-why-expander:hover .dns-why-label {
+    color: rgba(255, 255, 255, 0.78);
 }
 
 .dns-muted {
