@@ -3,9 +3,9 @@ from gi.repository import Gtk
 
 class NavPill(Gtk.Box):
     def __init__(self, on_select):
-        super().__init__(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        super().__init__(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self._on_select = on_select
-        self._buttons: dict[str, Gtk.Button] = {}
+        self._tabs: dict[str, Gtk.Box] = {}
         self._active_tab = "wifi"
 
         self.set_halign(Gtk.Align.CENTER)
@@ -18,27 +18,28 @@ class NavPill(Gtk.Box):
         self.set_active("wifi")
 
     def _add_tab(self, key: str, label: str, icon_name: str, side_class: str):
-        button = Gtk.Button()
-        button.add_css_class("nav-pill-tab")
-        button.add_css_class(side_class)
-        button.set_focusable(True)
-
-        content = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        content.set_halign(Gtk.Align.CENTER)
+        tab = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        tab.set_halign(Gtk.Align.CENTER)
+        tab.set_valign(Gtk.Align.CENTER)
+        tab.add_css_class("nav-pill-tab")
+        tab.add_css_class(side_class)
 
         icon = Gtk.Image.new_from_icon_name(icon_name)
-        icon.set_pixel_size(14)
+        icon.set_pixel_size(16)
+        icon.add_css_class("nav-pill-icon")
 
         text = Gtk.Label(label=label)
         text.add_css_class("nav-pill-label")
 
-        content.append(icon)
-        content.append(text)
-        button.set_child(content)
-        button.connect("clicked", lambda _btn, tab=key: self._handle_click(tab))
+        tab.append(icon)
+        tab.append(text)
 
-        self._buttons[key] = button
-        self.append(button)
+        click = Gtk.GestureClick()
+        click.connect("released", lambda *_args, t=key: self._handle_click(t))
+        tab.add_controller(click)
+
+        self._tabs[key] = tab
+        self.append(tab)
 
     def _handle_click(self, tab: str):
         if tab == self._active_tab:
@@ -49,11 +50,11 @@ class NavPill(Gtk.Box):
 
     def set_active(self, tab: str):
         self._active_tab = tab
-        for key, button in self._buttons.items():
+        for key, widget in self._tabs.items():
             if key == tab:
-                button.add_css_class("nav-pill-tab-active")
+                widget.add_css_class("nav-pill-tab-active")
             else:
-                button.remove_css_class("nav-pill-tab-active")
+                widget.remove_css_class("nav-pill-tab-active")
 
     @property
     def active_tab(self) -> str:
