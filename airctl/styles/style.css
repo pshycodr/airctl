@@ -128,34 +128,52 @@
 }
 
 .nav-pill {
-    background: rgba(20, 20, 26, 0.88);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 999px;
-    padding: 3px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
-}
-
-.nav-pill-tab {
-    background: transparent;
+    background: rgba(24, 24, 30, 0.92);
     border: none;
     border-radius: 999px;
-    padding: 6px 14px;
-    color: rgba(255, 255, 255, 0.65);
+    padding: 0;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+button.nav-pill-tab {
+    background: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    outline: none;
+    min-height: 38px;
+    padding: 0 20px;
+    color: rgba(255, 255, 255, 0.62);
     transition: background 0.16s ease, color 0.16s ease;
 }
 
-.nav-pill-tab:hover {
-    background: rgba(255, 255, 255, 0.06);
+button.nav-pill-tab-left {
+    border-radius: 999px 0 0 999px;
+}
+
+button.nav-pill-tab-right {
+    border-radius: 0 999px 999px 0;
+}
+
+button.nav-pill-tab:hover {
+    background: rgba(255, 255, 255, 0.07);
+    background-image: none;
     color: rgba(255, 255, 255, 0.92);
 }
 
-.nav-pill-tab-active {
-    background: rgba(255, 255, 255, 0.14);
+button.nav-pill-tab-active {
+    background: rgba(255, 255, 255, 0.15);
+    background-image: none;
     color: rgba(255, 255, 255, 0.98);
 }
 
+button.nav-pill-tab-active:hover {
+    background: rgba(255, 255, 255, 0.18);
+    background-image: none;
+}
+
 .nav-pill-label {
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
 }
 
