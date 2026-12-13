@@ -3,7 +3,7 @@ from gi.repository import Gtk
 
 class NavPill(Gtk.Box):
     def __init__(self, on_select):
-        super().__init__(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        super().__init__(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self._on_select = on_select
         self._buttons: dict[str, Gtk.Button] = {}
         self._active_tab = "wifi"
@@ -11,7 +11,6 @@ class NavPill(Gtk.Box):
         self.set_halign(Gtk.Align.CENTER)
         self.set_valign(Gtk.Align.END)
         self.set_margin_bottom(14)
-        self.set_overflow(Gtk.Overflow.HIDDEN)
         self.add_css_class("nav-pill")
 
         self._add_tab("wifi", "Wi-Fi", "network-wireless-symbolic", "nav-pill-tab-left")
