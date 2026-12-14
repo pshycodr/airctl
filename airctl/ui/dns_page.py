@@ -11,6 +11,7 @@ from airctl.dbus.constants import (
     DOT_MODE_STRICT,
 )
 from airctl.dns_options import (
+    extract_dns_entry,
     find_preset_for_hostname,
     split_dns_tokens,
     validate_dns_servers,
@@ -347,20 +348,12 @@ class DnsPage(Gtk.Box):
 
         conn = info.get("connection") or "Not connected"
         iface = info.get("device_interface")
-        plugin = info.get("plugin_mode") or "default"
         dot_mode = info.get("dot_mode", DOT_MODE_DEFAULT)
 
         self._conn_label.set_text(conn)
         self._badge_label.set_text(iface or "")
 
-        active_servers = self._extract_active_servers(info)
-        sub_text = ", ".join(active_servers) if active_servers else "Automatic (DHCP)"
-
-        if dot_mode == DOT_MODE_STRICT:
-            sub_text = f"{sub_text} · Private DNS"
-        elif dot_mode == DOT_MODE_OPPORTUNISTIC:
-            sub_text = f"{sub_text} · Automatic"
-        self._status_sub.set_text(f"{sub_text} · {plugin}")
+        self._status_sub.set_text(self._format_status_summary(info, dot_mode))
         self._lock_icon.set_visible(dot_mode in (DOT_MODE_OPPORTUNISTIC, DOT_MODE_STRICT))
 
         self._ipv4_entry.set_text(", ".join(info.get("ipv4_dns") or []))
@@ -383,6 +376,25 @@ class DnsPage(Gtk.Box):
         self._sync_mode_ui()
         return False
 
+    @classmethod
+    def _format_status_summary(cls, info: dict, dot_mode: int) -> str:
+        preset_key = info.get("preset")
+        dot_hostname = info.get("dot_hostname")
+
+        if preset_key and preset_key in DNS_PRESETS:
+            primary = DNS_PRESETS[preset_key]["label"]
+        elif dot_hostname:
+            primary = dot_hostname
+        else:
+            servers = cls._extract_active_servers(info)
+            primary = ", ".join(servers[:2]) if servers else "Automatic (DHCP)"
+
+        if dot_mode == DOT_MODE_STRICT:
+            return f"{primary} · Private DNS"
+        if dot_mode == DOT_MODE_OPPORTUNISTIC:
+            return f"{primary} · Auto DoT"
+        return primary
+
     @staticmethod
     def _extract_active_servers(info: dict) -> list[str]:
         servers: list[str] = []
@@ -391,9 +403,9 @@ class DnsPage(Gtk.Box):
             if iface and entry.get("interface") and entry.get("interface") != iface:
                 continue
             for server in entry.get("nameservers") or []:
-                text = str(server)
-                if text not in servers:
-                    servers.append(text)
+                address, _ = extract_dns_entry(str(server))
+                if address and address not in servers:
+                    servers.append(address)
         if servers:
             return servers
         return list(info.get("ipv4_dns") or []) + list(info.get("ipv6_dns") or [])
