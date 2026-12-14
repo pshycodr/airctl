@@ -30,6 +30,8 @@ class DnsPage(Gtk.Box):
         self._dot_mode = DOT_MODE_OFF
         self._is_loading = False
         self._is_updating_controls = False
+        self._provider_rows: dict[str, Gtk.Box] = {}
+        self._provider_checks: dict[str, Gtk.Image] = {}
 
         self.append(self._build_top_bar())
 
@@ -167,6 +169,7 @@ class DnsPage(Gtk.Box):
         self._hostname_entry = Gtk.Entry()
         self._hostname_entry.set_placeholder_text("family.adguard-dns.com")
         self._hostname_entry.add_css_class("password-entry")
+        self._hostname_entry.connect("changed", self._on_hostname_changed)
 
         self._providers_expander = Gtk.Expander(label="Providers")
         self._providers_expander.set_expanded(False)
@@ -184,6 +187,10 @@ class DnsPage(Gtk.Box):
             row.set_hexpand(True)
             row.add_css_class("dns-provider-item")
 
+            check = Gtk.Image.new_from_icon_name("object-select-symbolic")
+            check.set_pixel_size(14)
+            check.set_visible(False)
+
             name_label = Gtk.Label(label=preset["label"])
             name_label.set_halign(Gtk.Align.START)
             name_label.set_hexpand(True)
@@ -195,10 +202,13 @@ class DnsPage(Gtk.Box):
 
             row.append(name_label)
             row.append(host_sub)
+            row.append(check)
 
             click = Gtk.GestureClick()
             click.connect("released", lambda *_, k=key: self._select_provider_preset(k))
             row.add_controller(click)
+            self._provider_rows[key] = row
+            self._provider_checks[key] = check
             providers_list.append(row)
 
         self._providers_expander.set_child(providers_list)
@@ -302,6 +312,22 @@ class DnsPage(Gtk.Box):
         if not is_hostname_mode:
             self._providers_expander.set_expanded(False)
 
+    def _highlight_provider(self, active_key: str | None):
+        for key, row in self._provider_rows.items():
+            is_active = key == active_key
+            check = self._provider_checks[key]
+            check.set_visible(is_active)
+            if is_active:
+                row.add_css_class("dns-provider-item-active")
+            else:
+                row.remove_css_class("dns-provider-item-active")
+
+    def _on_hostname_changed(self, entry: Gtk.Entry):
+        if self._is_updating_controls:
+            return
+        matched_key, _ = find_preset_for_hostname(entry.get_text())
+        self._highlight_provider(matched_key)
+
     def _select_provider_preset(self, key: str):
         preset = DNS_PRESETS.get(key)
         if not preset:
@@ -310,6 +336,7 @@ class DnsPage(Gtk.Box):
         self._ipv4_entry.set_text(", ".join(preset["ipv4"]))
         self._ipv6_entry.set_text(", ".join(preset["ipv6"]))
         self._ignore_auto_switch.set_active(True)
+        self._highlight_provider(key)
         self._providers_expander.set_expanded(False)
 
     def _set_busy(self, is_busy: bool):
@@ -372,6 +399,10 @@ class DnsPage(Gtk.Box):
             self._dot_mode = DOT_MODE_OFF
 
         self._mode_radios[self._dot_mode].set_active(True)
+        matched_preset = info.get("preset")
+        if not matched_preset:
+            matched_preset, _ = find_preset_for_hostname(info.get("dot_hostname"))
+        self._highlight_provider(matched_preset)
         self._is_updating_controls = False
         self._sync_mode_ui()
         return False

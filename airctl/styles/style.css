@@ -189,6 +189,11 @@
     border-color: rgba(255, 255, 255, 0.12);
 }
 
+.dns-provider-item-active {
+    background: rgba(255, 255, 255, 0.07);
+    border: 1.5px solid rgba(255, 255, 255, 0.28);
+}
+
 .dns-provider-name {
     font-size: 13px;
     font-weight: 600;
