@@ -200,6 +200,52 @@ class DnsMixinTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result["success"])
         self.assertIn("settings.modify.system", result["message"])
 
+    async def test_reapply_device_merges_sections_and_retries_on_version_mismatch(self):
+        class FakeDevice:
+            def __init__(self):
+                self.attempts = 0
+                self.last_reapplied = None
+
+            async def call_get_applied_connection(self, _flags):
+                return (
+                    {
+                        "connection": {"id": Variant("s", "HomeWiFi")},
+                        "ipv4": {"method": Variant("s", "auto")},
+                        "802-11-wireless": {"mode": Variant("s", "infrastructure")},
+                    },
+                    self.attempts + 1,
+                )
+
+            async def call_reapply(self, connection, _version_id, _flags):
+                self.attempts += 1
+                self.last_reapplied = connection
+                if self.attempts == 1:
+                    raise DBusError(
+                        "org.freedesktop.NetworkManager.Device.Failed",
+                        "version id mismatch",
+                    )
+
+        class FakeDBus:
+            def __init__(self, device):
+                self.device = device
+
+            async def interface(self, _service, _path, _iface):
+                return self.device
+
+        device = FakeDevice()
+        mixin = DnsMixin()
+        mixin.dbus = FakeDBus(device)
+
+        new_ipv4 = {
+            "method": Variant("s", "auto"),
+            "dns-data": Variant("as", ["dns+tls://1.1.1.1#one.one.one.one"]),
+        }
+        result = await mixin._reapply_device("/dev/1", {"ipv4": new_ipv4})
+        self.assertTrue(result)
+        self.assertEqual(device.attempts, 2)
+        self.assertEqual(device.last_reapplied["ipv4"], new_ipv4)
+        self.assertIn("802-11-wireless", device.last_reapplied)
+
 
 if __name__ == "__main__":
     unittest.main()
