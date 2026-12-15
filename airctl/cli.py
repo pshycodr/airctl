@@ -95,6 +95,9 @@ class AirctlCli:
         dns_reset.add_argument("--connection", "-c")
         dns_reset.add_argument("-h", "--help", action="store_true")
 
+        dns_providers = dns_subparsers.add_parser("providers", add_help=False)
+        dns_providers.add_argument("-h", "--help", action="store_true")
+
         dns_parser.set_defaults(func=self._handle_dns)
 
         return parser
@@ -417,9 +420,29 @@ class AirctlCli:
             return self._dns_set(args)
         if action == "reset":
             return self._dns_reset(getattr(args, "connection", None))
+        if action == "providers":
+            return self._dns_providers()
 
         self._show_command_help("dns")
         return 1
+
+    def _dns_providers(self):
+        table = Table(title="Available DNS Providers", expand=False)
+        table.add_column("Preset", style="bold cyan")
+        table.add_column("Name", style="white")
+        table.add_column("Hostname (DoT)", style="green")
+        table.add_column("IPv4", style="dim")
+
+        for key, preset in DNS_PRESETS.items():
+            table.add_row(
+                key,
+                preset["label"],
+                preset.get("dot_hostname") or "-",
+                ", ".join(preset["ipv4"]),
+            )
+
+        self.console.print(table)
+        return 0
 
     def _dns_show(self, connection: str | None = None):
         info = NetworkManager.get_dns(connection=connection)
