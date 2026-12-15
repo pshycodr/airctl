@@ -1,13 +1,16 @@
 import argparse
+import getpass
+import time
 
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
-from airctl.dbus.constants import DNS_PRESETS
+from airctl.dbus.constants import DNS_PRESETS, DOT_MODE_OPPORTUNISTIC, DOT_MODE_STRICT
 from airctl.dns_options import dot_mode_from_name, resolve_dns_target
 from airctl.network_manager import NetworkManager
 from airctl.utils.cli_help_messages import HelpMessages
+from airctl.utils.resolved_setup import enable_systemd_resolved
 
 
 class AirctlCli:
@@ -488,6 +491,14 @@ class AirctlCli:
             return 1
 
         hostname = args.hostname or (target["dot_hostname"] if dot_mode else None)
+        connection = args.connection or NetworkManager.get_active_network_info().connection or None
+
+        if dot_mode in (DOT_MODE_OPPORTUNISTIC, DOT_MODE_STRICT):
+            plugin_mode = NetworkManager.dns_plugin_mode()
+            if plugin_mode != "systemd-resolved":
+                if not self._prompt_enable_resolved_cli(plugin_mode):
+                    return 1
+
         result = NetworkManager.set_dns(
             target["ipv4"],
             target["ipv6"],
@@ -496,7 +507,7 @@ class AirctlCli:
             ignore_auto=not args.no_ignore_auto,
             dns_priority=args.priority,
             dns_search=args.search,
-            connection=args.connection,
+            connection=connection,
             allow_local=args.allow_local,
         )
 
@@ -510,6 +521,60 @@ class AirctlCli:
 
         self._error(result.get("message") or "Failed to update DNS settings")
         return 1
+
+    def _prompt_enable_resolved_cli(self, current_mode: str) -> bool:
+        from rich.status import Status
+
+        self._warning(
+            f"Encrypted Private DNS requires systemd-resolved (current plugin: '{current_mode}')."
+        )
+        self.console.print(
+            "Enabling it writes /etc/NetworkManager/conf.d/dns.conf, starts "
+            "systemd-resolved, and restarts NetworkManager."
+        )
+
+        try:
+            answer = input("Enable systemd-resolved now? [y/N]: ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            self.console.print()
+            self._warning("Setup cancelled. Run again without --dot for plain DNS.")
+            return False
+
+        if answer not in ("y", "yes"):
+            self._warning(
+                "Cancelled. Omit --dot to use plain DNS, or run again and confirm to enable DoT."
+            )
+            return False
+
+        try:
+            password = getpass.getpass("Password: ")
+        except (EOFError, KeyboardInterrupt):
+            self.console.print()
+            self._warning("Setup cancelled.")
+            return False
+
+        if not password:
+            self._error("No password entered. Cancelled.")
+            return False
+
+        with Status("[bold cyan]Enabling systemd-resolved...[/]", console=self.console) as status:
+            setup_result = enable_systemd_resolved(password)
+            if not setup_result.get("success"):
+                self._error(setup_result.get("message") or "Failed to enable systemd-resolved.")
+                self.console.print(
+                    "You can try again or omit --dot to configure plain DNS instead."
+                )
+                return False
+
+            status.update("[bold cyan]Restarting NetworkManager...[/]")
+            for _ in range(30):
+                plugin_ready = NetworkManager.dns_plugin_mode() == "systemd-resolved"
+                active = NetworkManager.get_active_network_info()
+                if plugin_ready and active.connection:
+                    break
+                time.sleep(0.5)
+
+        return True
 
     def _dns_reset(self, connection: str | None = None):
         result = NetworkManager.reset_dns(connection=connection)
