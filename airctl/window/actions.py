@@ -1,7 +1,8 @@
 import subprocess
 
-from config.constants import VERSION
 from gi.repository import Gio, Gtk
+
+from airctl.config.constants import VERSION
 
 
 def setup_actions(window):

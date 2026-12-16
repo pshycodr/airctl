@@ -1,8 +1,9 @@
 import sys
 
 import gi
-from config.settings import load_settings
-from notifications.app_update import check_for_updates_async, setup_update_notifications
+
+from airctl.config.settings import load_settings
+from airctl.notifications.app_update import check_for_updates_async, setup_update_notifications
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")

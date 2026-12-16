@@ -3,12 +3,13 @@ import threading
 import urllib.request
 import webbrowser
 
-from config.constants import VERSION
-from config.settings import (
+from gi.repository import Gio, GLib
+
+from airctl.config.constants import VERSION
+from airctl.config.settings import (
     get_setting,
     set_setting,
 )
-from gi.repository import Gio, GLib
 
 GITHUB_API = "https://api.github.com/repos/pshycodr/airctl/releases/latest"
 
