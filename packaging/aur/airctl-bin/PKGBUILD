@@ -1,0 +1,42 @@
+# Maintainer: pshycodr <https://github.com/pshycodr/airctl>
+pkgname=airctl-bin
+pkgver=0.5.2
+pkgrel=1
+pkgdesc="Modern WiFi and DNS management tool for Linux (prebuilt binary)"
+arch=('x86_64')
+url="https://github.com/pshycodr/airctl"
+license=('GPL-3.0-only')
+
+depends=('gtk4' 'gtk4-layer-shell' 'networkmanager')
+optdepends=(
+  'polkit: elevated systemd-resolved DNS setup'
+  'xdg-utils: open GitHub links'
+)
+
+provides=('airctl')
+conflicts=('airctl')
+
+options=('!strip' '!debug')
+
+source=(
+  "airctl-${pkgver}::https://github.com/pshycodr/airctl/releases/download/v${pkgver}/airctl.bin"
+  "airctl-${pkgver}.desktop::https://github.com/pshycodr/airctl/releases/download/v${pkgver}/airctl.desktop"
+  "airctl-${pkgver}.png::https://github.com/pshycodr/airctl/releases/download/v${pkgver}/airctl.png"
+)
+
+sha256sums=(
+  'a1ed210529af209fbc2b88b48d1efd45913b74751218847fefd8c56938ede985'
+  '6793e486bfb640f93e7456364172355bdee80b759502d638ecf7cc3fdc078a5b'
+  '52a7739d4c5df047278af3d363ce6b0c6463d2afa151eeb0efda392b683dcb29'
+)
+
+package() {
+  install -Dm755 "$srcdir/airctl-${pkgver}" \
+    "$pkgdir/usr/bin/airctl"
+
+  install -Dm644 "$srcdir/airctl-${pkgver}.desktop" \
+    "$pkgdir/usr/share/applications/airctl.desktop"
+
+  install -Dm644 "$srcdir/airctl-${pkgver}.png" \
+    "$pkgdir/usr/share/icons/hicolor/256x256/apps/airctl.png"
+}

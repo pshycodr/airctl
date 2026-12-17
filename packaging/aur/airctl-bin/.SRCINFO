@@ -1,0 +1,24 @@
+pkgbase = airctl-bin
+	pkgdesc = Modern WiFi and DNS management tool for Linux (prebuilt binary)
+	pkgver = 0.5.2
+	pkgrel = 1
+	url = https://github.com/pshycodr/airctl
+	arch = x86_64
+	license = GPL-3.0-only
+	depends = gtk4
+	depends = gtk4-layer-shell
+	depends = networkmanager
+	optdepends = polkit: elevated systemd-resolved DNS setup
+	optdepends = xdg-utils: open GitHub links
+	provides = airctl
+	conflicts = airctl
+	options = !strip
+	options = !debug
+	source = airctl-0.5.2::https://github.com/pshycodr/airctl/releases/download/v0.5.2/airctl.bin
+	source = airctl-0.5.2.desktop::https://github.com/pshycodr/airctl/releases/download/v0.5.2/airctl.desktop
+	source = airctl-0.5.2.png::https://github.com/pshycodr/airctl/releases/download/v0.5.2/airctl.png
+	sha256sums = a1ed210529af209fbc2b88b48d1efd45913b74751218847fefd8c56938ede985
+	sha256sums = 6793e486bfb640f93e7456364172355bdee80b759502d638ecf7cc3fdc078a5b
+	sha256sums = 52a7739d4c5df047278af3d363ce6b0c6463d2afa151eeb0efda392b683dcb29
+
+pkgname = airctl-bin
