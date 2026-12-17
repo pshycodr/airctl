@@ -3,6 +3,7 @@ name: Build and Release
 on:
   release:
     types: [published]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -12,8 +13,17 @@ defaults:
     shell: bash
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  build-bin:
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          # Enable in future multi-arch stage:
+          # - arch: aarch64
+          #   runner: ubuntu-24.04-arm
 
     container:
       image: archlinux:base-devel
@@ -26,6 +36,7 @@ jobs:
             python \
             uv \
             gtk4 \
+            gtk4-layer-shell \
             cairo \
             pkgconf \
             gobject-introspection \
@@ -34,23 +45,26 @@ jobs:
             github-cli
 
       - name: Checkout release tag
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.event.release.tag_name || github.ref }}
 
       - name: Mark workspace as safe for git
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Install project dependencies
-        run: uv sync --dev
+        run: uv sync --group dev
 
       - name: Check Python formatting
-        run: uv run --with ruff ruff format --check .
+        run: uv run ruff format --check .
 
       - name: Lint Python code
-        run: uv run --with ruff ruff check .
+        run: uv run ruff check .
 
-      - name: Build Airctl
+      - name: Run unit tests
+        run: uv run python -m unittest discover -s tests -v
+
+      - name: Build Airctl binary
         run: |
           source .venv/bin/activate
           chmod +x scripts/build.sh
@@ -64,6 +78,7 @@ jobs:
           test -f assets/airctl.png
 
       - name: Upload assets to GitHub Release
+        if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.release.tag_name }}
@@ -76,14 +91,23 @@ jobs:
             --clobber
 
       - name: Prepare release metadata
+        if: github.event_name == 'release'
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           mkdir -p metadata
           printf '%s\n' "$TAG" > metadata/release-tag.txt
 
+      - name: Upload binary artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: airctl-bin-${{ matrix.arch }}
+          path: out/airctl.bin
+          retention-days: 7
+
       - name: Upload release metadata for AUR workflow
-        uses: actions/upload-artifact@v4
+        if: github.event_name == 'release'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-metadata
           path: metadata/release-tag.txt
