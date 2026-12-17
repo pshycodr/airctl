@@ -70,12 +70,18 @@ jobs:
           chmod +x scripts/build.sh
           ./scripts/build.sh
 
+      - name: Build reproducible tarball and SHA256SUMS
+        run: |
+          chmod +x packaging/scripts/build-tarball.sh
+          ARCH="${{ matrix.arch }}" ./packaging/scripts/build-tarball.sh
+
       - name: Verify build output
         run: |
           test -s out/airctl.bin
           chmod +x out/airctl.bin
           test -f assets/airctl.desktop
           test -f assets/airctl.png
+          (cd out && sha256sum -c SHA256SUMS)
 
       - name: Upload assets to GitHub Release
         if: github.event_name == 'release'
@@ -85,6 +91,8 @@ jobs:
         run: |
           gh release upload "$TAG" \
             out/airctl.bin \
+            out/airctl-*-linux-${{ matrix.arch }}.tar.gz \
+            out/SHA256SUMS \
             assets/airctl.desktop \
             assets/airctl.png \
             --repo "$GITHUB_REPOSITORY" \
@@ -102,7 +110,10 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: airctl-bin-${{ matrix.arch }}
-          path: out/airctl.bin
+          path: |
+            out/airctl.bin
+            out/airctl-*-linux-${{ matrix.arch }}.tar.gz
+            out/SHA256SUMS
           retention-days: 7
 
       - name: Upload release metadata for AUR workflow
