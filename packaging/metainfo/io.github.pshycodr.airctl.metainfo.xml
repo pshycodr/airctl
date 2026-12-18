@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.pshycodr.airctl</id>
+  <name>Airctl</name>
+  <summary>WiFi and DNS manager for Linux</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <developer id="io.github.pshycodr">
+    <name>pshycodr</name>
+  </developer>
+  <description>
+    <p>
+      Airctl is a lightweight GTK4 and command-line manager for WiFi networks and
+      DNS settings powered by NetworkManager over D-Bus.
+    </p>
+    <ul>
+      <li>Scan, connect, disconnect, and forget WiFi networks</li>
+      <li>Configure custom DNS presets and Private DNS (DNS-over-TLS)</li>
+      <li>Inspect live connection details and run speed tests</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">airctl.desktop</launchable>
+  <content_rating type="oars-1.1" />
+  <url type="homepage">https://github.com/pshycodr/airctl</url>
+  <url type="bugtracker">https://github.com/pshycodr/airctl/issues</url>
+  <url type="vcs-browser">https://github.com/pshycodr/airctl</url>
+  <categories>
+    <category>Network</category>
+    <category>Utility</category>
+  </categories>
+  <keywords>
+    <keyword>wifi</keyword>
+    <keyword>wireless</keyword>
+    <keyword>dns</keyword>
+    <keyword>networkmanager</keyword>
+  </keywords>
+  <releases>
+    <release version="0.5.2" date="2026-11-08">
+      <description>
+        <p>Initial release with advanced WiFi connection options.</p>
+      </description>
+    </release>
+  </releases>
+</component>
