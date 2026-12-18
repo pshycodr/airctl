@@ -2,15 +2,17 @@ import os
 
 import gi
 
-gi.require_version("Gtk4LayerShell", "1.0")
-
-from gi.repository import Gtk4LayerShell
+try:
+    gi.require_version("Gtk4LayerShell", "1.0")
+    from gi.repository import Gtk4LayerShell
+except (ValueError, ImportError):
+    Gtk4LayerShell = None
 
 
 def setup_overlay_window(window):
     is_wayland = os.environ.get("XDG_SESSION_TYPE") == "wayland"
 
-    if not is_wayland:
+    if not is_wayland or Gtk4LayerShell is None or not Gtk4LayerShell.is_supported():
         return
 
     window.set_decorated(False)

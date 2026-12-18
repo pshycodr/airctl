@@ -22,8 +22,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "dbus-next", specifier = ">=0.2.3" },
-    { name = "pygobject", specifier = ">=3.54.5" },
-    { name = "rich", specifier = ">=14.3.2" },
+    { name = "pygobject", specifier = ">=3.48.0" },
+    { name = "rich", specifier = ">=13.7.0" },
     { name = "speedtest-cli", specifier = ">=2.1.3" },
 ]
 

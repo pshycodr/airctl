@@ -6,8 +6,8 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "dbus-next>=0.2.3",
-    "pygobject>=3.54.5",
-    "rich>=14.3.2",
+    "pygobject>=3.48.0",
+    "rich>=13.7.0",
     "speedtest-cli>=2.1.3",
 ]
 
