@@ -1,19 +1,22 @@
-name: Build and Release
+name: Build Binary & Tarball
 
 on:
-  release:
-    types: [published]
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref or release tag to build"
+        required: true
+        type: string
 
 permissions:
-  contents: write
+  contents: read
 
 defaults:
   run:
     shell: bash
 
 jobs:
-  build-bin:
+  build-bin-tarball:
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -41,13 +44,12 @@ jobs:
             pkgconf \
             gobject-introspection \
             python-gobject \
-            patchelf \
-            github-cli
+            patchelf
 
-      - name: Checkout release tag
+      - name: Checkout release ref
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ github.event.release.tag_name || github.ref }}
+          ref: ${{ inputs.ref }}
 
       - name: Mark workspace as safe for git
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -70,7 +72,7 @@ jobs:
           chmod +x scripts/build.sh
           ./scripts/build.sh
 
-      - name: Build reproducible tarball and SHA256SUMS
+      - name: Build reproducible tarball
         run: |
           chmod +x packaging/scripts/build-tarball.sh
           ARCH="${{ matrix.arch }}" ./packaging/scripts/build-tarball.sh
@@ -79,47 +81,15 @@ jobs:
         run: |
           test -s out/airctl.bin
           chmod +x out/airctl.bin
-          test -f assets/airctl.desktop
-          test -f assets/airctl.png
           (cd out && sha256sum -c SHA256SUMS)
 
-      - name: Upload assets to GitHub Release
-        if: github.event_name == 'release'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          gh release upload "$TAG" \
-            out/airctl.bin \
-            out/airctl-*-linux-${{ matrix.arch }}.tar.gz \
-            out/SHA256SUMS \
-            assets/airctl.desktop \
-            assets/airctl.png \
-            --repo "$GITHUB_REPOSITORY" \
-            --clobber
-
-      - name: Prepare release metadata
-        if: github.event_name == 'release'
-        env:
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          mkdir -p metadata
-          printf '%s\n' "$TAG" > metadata/release-tag.txt
-
-      - name: Upload binary artifact
+      - name: Upload binary and tarball artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: airctl-bin-${{ matrix.arch }}
+          name: airctl-bin-tarball-${{ matrix.arch }}
           path: |
             out/airctl.bin
             out/airctl-*-linux-${{ matrix.arch }}.tar.gz
-            out/SHA256SUMS
-          retention-days: 7
-
-      - name: Upload release metadata for AUR workflow
-        if: github.event_name == 'release'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: release-metadata
-          path: metadata/release-tag.txt
+            assets/airctl.desktop
+            assets/airctl.png
           retention-days: 7

@@ -1,0 +1,65 @@
+name: Publish AUR (airctl-git)
+
+on:
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  publish-git:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'release')
+    runs-on: ubuntu-latest
+
+    container:
+      image: archlinux:base-devel
+
+    steps:
+      - name: Install dependencies
+        run: |
+          pacman -Sy --noconfirm --needed \
+            git openssh sudo
+
+      - name: Configure build user and SSH
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          AUR_KNOWN_HOSTS: ${{ secrets.AUR_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          useradd -m builder
+          install -d -m 700 -o builder -g builder /home/builder/.ssh
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > /home/builder/.ssh/id_ed25519
+          chmod 600 /home/builder/.ssh/id_ed25519
+          printf '%s\n' "$AUR_KNOWN_HOSTS" > /home/builder/.ssh/known_hosts
+          chown -R builder:builder /home/builder/.ssh
+
+      - name: Update and publish airctl-git
+        run: |
+          set -euo pipefail
+          sudo -H -u builder bash <<'SCRIPT'
+          set -euo pipefail
+          cd "$HOME"
+          git clone ssh://aur@aur.archlinux.org/airctl-git.git aur-work
+          cd aur-work
+          makepkg --printsrcinfo > .SRCINFO
+          git config user.name "Airctl Release Bot"
+          git config user.email "airctl-release-bot@users.noreply.github.com"
+          git add PKGBUILD .SRCINFO
+          if git diff --cached --quiet; then
+            echo "No AUR changes to publish for airctl-git."
+            exit 0
+          fi
+          git commit -m "Update airctl-git metadata"
+          git push origin master
+          SCRIPT

@@ -1,25 +1,15 @@
-name: Publish to AUR
+name: Publish AUR (airctl)
 
 on:
   workflow_run:
-    workflows: ["Build and Release"]
+    workflows: ["Release"]
     types: [completed]
-
   workflow_dispatch:
     inputs:
       release_tag:
         description: "Release tag to publish (e.g. v0.6.0)"
         required: true
         type: string
-      package:
-        description: "AUR package to update"
-        required: true
-        default: "all"
-        type: choice
-        options:
-          - all
-          - airctl-bin
-          - airctl
 
 permissions:
   contents: read
@@ -30,7 +20,7 @@ defaults:
     shell: bash
 
 jobs:
-  publish:
+  publish-src:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
@@ -80,7 +70,6 @@ jobs:
           AUR_KNOWN_HOSTS: ${{ secrets.AUR_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
-
           useradd -m builder
           install -d -m 700 -o builder -g builder /home/builder/.ssh
           printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > /home/builder/.ssh/id_ed25519
@@ -88,45 +77,27 @@ jobs:
           printf '%s\n' "$AUR_KNOWN_HOSTS" > /home/builder/.ssh/known_hosts
           chown -R builder:builder /home/builder/.ssh
 
-      - name: Update and publish AUR packages
+      - name: Update and publish airctl
         env:
           PKGVER: ${{ steps.tag.outputs.pkgver }}
-          TARGET_PKG: ${{ inputs.package || 'all' }}
         run: |
           set -euo pipefail
-
-          PACKAGES=()
-          if [[ "$TARGET_PKG" == "all" ]]; then
-            PACKAGES=("airctl-bin" "airctl")
-          else
-            PACKAGES=("$TARGET_PKG")
+          sudo -H -u builder env PKGVER="$PKGVER" bash <<'SCRIPT'
+          set -euo pipefail
+          cd "$HOME"
+          git clone ssh://aur@aur.archlinux.org/airctl.git aur-work
+          cd aur-work
+          sed -i "s/^pkgver=.*/pkgver=$PKGVER/" PKGBUILD
+          sed -i "s/^pkgrel=.*/pkgrel=1/" PKGBUILD
+          updpkgsums
+          makepkg --printsrcinfo > .SRCINFO
+          git config user.name "Airctl Release Bot"
+          git config user.email "airctl-release-bot@users.noreply.github.com"
+          git add PKGBUILD .SRCINFO
+          if git diff --cached --quiet; then
+            echo "No AUR changes to publish for airctl."
+            exit 0
           fi
-
-          for PKG in "${PACKAGES[@]}"; do
-            sudo -H -u builder env PKG="$PKG" PKGVER="$PKGVER" bash <<'SCRIPT'
-            set -euo pipefail
-
-            cd "$HOME"
-            rm -rf "aur-work-$PKG"
-            git clone "ssh://aur@aur.archlinux.org/${PKG}.git" "aur-work-$PKG"
-            cd "aur-work-$PKG"
-
-            sed -i "s/^pkgver=.*/pkgver=$PKGVER/" PKGBUILD
-            sed -i "s/^pkgrel=.*/pkgrel=1/" PKGBUILD
-
-            updpkgsums
-            makepkg --printsrcinfo > .SRCINFO
-
-            git config user.name "Airctl Release Bot"
-            git config user.email "airctl-release-bot@users.noreply.github.com"
-            git add PKGBUILD .SRCINFO
-
-            if git diff --cached --quiet; then
-              echo "No AUR changes to publish for $PKG."
-              exit 0
-            fi
-
-            git commit -m "Update to v$PKGVER"
-            git push origin master
-            SCRIPT
-          done
+          git commit -m "Update airctl to v$PKGVER"
+          git push origin master
+          SCRIPT
