@@ -1,0 +1,3 @@
+speedtest_cli speedtest-cli
+PyGObject python3-gi
+dbus_next python3-dbus-next

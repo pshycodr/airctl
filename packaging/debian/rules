@@ -1,0 +1,18 @@
+#!/usr/bin/make -f
+export PYBUILD_NAME=airctl
+export PYBUILD_SYSTEM=pyproject
+
+%:
+	dh $@ --buildsystem=pybuild
+
+override_dh_auto_test:
+	PYBUILD_TEST_ARGS="" dh_auto_test -- --system=custom --test-args="{interpreter} -m unittest discover -s tests -v"
+
+override_dh_auto_install:
+	dh_auto_install
+	install -Dm644 assets/airctl.desktop debian/airctl/usr/share/applications/airctl.desktop
+	install -Dm644 packaging/metainfo/io.github.pshycodr.airctl.metainfo.xml debian/airctl/usr/share/metainfo/io.github.pshycodr.airctl.metainfo.xml
+	for dir in assets/icons/hicolor/*/apps; do \
+		size=$$(basename "$$(dirname "$$dir")"); \
+		install -Dm644 "$$dir/airctl.png" "debian/airctl/usr/share/icons/hicolor/$$size/apps/airctl.png"; \
+	done

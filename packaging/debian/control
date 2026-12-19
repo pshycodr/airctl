@@ -1,0 +1,38 @@
+Source: airctl
+Section: net
+Priority: optional
+Maintainer: pshycodr <https://github.com/pshycodr/airctl>
+Build-Depends: debhelper-compat (= 13),
+               dh-sequence-python3,
+               pybuild-plugin-pyproject,
+               python3-all,
+               python3-setuptools,
+               desktop-file-utils,
+               appstream,
+               python3-dbus-next <!nocheck>,
+               python3-gi <!nocheck>,
+               gir1.2-gtk-4.0 <!nocheck>
+Standards-Version: 4.7.0
+Homepage: https://github.com/pshycodr/airctl
+Rules-Requires-Root: no
+
+Package: airctl
+Architecture: all
+Depends: ${python3:Depends},
+         ${misc:Depends},
+         python3-gi,
+         gir1.2-gtk-4.0,
+         network-manager,
+         python3-dbus-next,
+         python3-rich,
+         speedtest-cli,
+         adwaita-icon-theme,
+         librsvg2-common
+Recommends: gir1.2-gtk4layershell-1.0,
+            pkexec,
+            xdg-utils
+Description: Modern WiFi and DNS management tool for Linux
+ Airctl is a lightweight GTK4 and command-line manager for WiFi networks and
+ DNS settings powered by NetworkManager over D-Bus. It supports scanning,
+ connecting, managing saved profiles, running speed tests, and configuring
+ custom or encrypted Private DNS (DNS-over-TLS).
