@@ -22,10 +22,16 @@ jobs:
     with:
       ref: ${{ github.event.release.tag_name }}
 
-  publish-release:
+  build-rpm:
+    uses: ./.github/workflows/build-rpm.yml
+    with:
+      ref: ${{ github.event.release.tag_name }}
+
+  assets:
     needs:
       - build-bin-tarball
       - build-deb
+      - build-rpm
     runs-on: ubuntu-latest
 
     steps:
@@ -56,16 +62,58 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --clobber
 
-      - name: Prepare release metadata for AUR workflows
+      - name: Verify uploaded release assets and checksums
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          mkdir -p metadata
-          printf '%s\n' "$TAG" > metadata/release-tag.txt
+          set -euo pipefail
+          VERIFY_DIR="$(mktemp -d)"
+          trap 'rm -rf "$VERIFY_DIR"' EXIT
 
-      - name: Upload release metadata
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: release-metadata
-          path: metadata/release-tag.txt
-          retention-days: 7
+          ASSET_LIST="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          echo "$ASSET_LIST"
+
+          for pattern in \
+            '^airctl\.bin$' \
+            '^airctl\.desktop$' \
+            '^airctl\.png$' \
+            '^SHA256SUMS$' \
+            '\.tar\.gz$' \
+            '\.deb$' \
+            '\.rpm$'; do
+            if ! echo "$ASSET_LIST" | grep -Eq "$pattern"; then
+              echo "Missing expected release asset matching: $pattern" >&2
+              exit 1
+            fi
+          done
+
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$VERIFY_DIR"
+          (cd "$VERIFY_DIR" && sha256sum -c SHA256SUMS)
+
+  aur-airctl-bin:
+    needs: [assets]
+    uses: ./.github/workflows/aur-airctl-bin.yml
+    with:
+      release_tag: ${{ github.event.release.tag_name }}
+    secrets:
+      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+      AUR_KNOWN_HOSTS: ${{ secrets.AUR_KNOWN_HOSTS }}
+
+  aur-airctl:
+    needs: [assets]
+    uses: ./.github/workflows/aur-airctl.yml
+    with:
+      release_tag: ${{ github.event.release.tag_name }}
+    secrets:
+      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+      AUR_KNOWN_HOSTS: ${{ secrets.AUR_KNOWN_HOSTS }}
+
+  aur-airctl-git:
+    needs: [assets]
+    uses: ./.github/workflows/aur-airctl-git.yml
+    with:
+      release_tag: ${{ github.event.release.tag_name }}
+    secrets:
+      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+      AUR_KNOWN_HOSTS: ${{ secrets.AUR_KNOWN_HOSTS }}

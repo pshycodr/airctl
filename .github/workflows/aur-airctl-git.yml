@@ -1,25 +1,32 @@
 name: Publish AUR (airctl-git)
 
 on:
-  workflow_run:
-    workflows: ["Release"]
-    types: [completed]
+  workflow_call:
+    inputs:
+      release_tag:
+        required: true
+        type: string
+    secrets:
+      AUR_SSH_PRIVATE_KEY:
+        required: true
+      AUR_KNOWN_HOSTS:
+        required: true
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to verify (e.g. v0.6.0)"
+        required: true
+        type: string
 
 permissions:
   contents: read
-  actions: read
 
 defaults:
   run:
     shell: bash
 
 jobs:
-  publish-git:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'release')
+  publish-airctl-git:
     runs-on: ubuntu-latest
 
     container:
@@ -29,7 +36,10 @@ jobs:
       - name: Install dependencies
         run: |
           pacman -Sy --noconfirm --needed \
-            git openssh sudo
+            git openssh sudo \
+            python python-build python-installer python-wheel python-setuptools \
+            python-gobject gtk4 gtk4-layer-shell networkmanager python-dbus-next \
+            python-rich speedtest-cli adwaita-icon-theme librsvg
 
       - name: Configure build user and SSH
         env:
@@ -38,21 +48,37 @@ jobs:
         run: |
           set -euo pipefail
           useradd -m builder
+          echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
           install -d -m 700 -o builder -g builder /home/builder/.ssh
           printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > /home/builder/.ssh/id_ed25519
           chmod 600 /home/builder/.ssh/id_ed25519
           printf '%s\n' "$AUR_KNOWN_HOSTS" > /home/builder/.ssh/known_hosts
           chown -R builder:builder /home/builder/.ssh
 
-      - name: Update and publish airctl-git
+      - name: Preflight, build, and publish airctl-git
+        env:
+          TAG: ${{ inputs.release_tag }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          sudo -H -u builder bash <<'SCRIPT'
+          sudo -H -u builder env TAG="$TAG" REPO="$REPO" bash <<'SCRIPT'
           set -euo pipefail
+          REPO_URL="https://github.com/${REPO}.git"
+          if ! git ls-remote --tags "$REPO_URL" "refs/tags/${TAG}" | grep -q "refs/tags/${TAG}"; then
+            echo "Preflight failed: tag ${TAG} not found on ${REPO_URL}" >&2
+            exit 1
+          fi
+
+          rm -rf "$HOME/preflight-clone"
+          git clone --depth 1 "$REPO_URL" "$HOME/preflight-clone"
+          rm -rf "$HOME/preflight-clone"
+
           cd "$HOME"
           git clone ssh://aur@aur.archlinux.org/airctl-git.git aur-work
           cd aur-work
           makepkg --printsrcinfo > .SRCINFO
+          makepkg -s --noconfirm
+
           git config user.name "Airctl Release Bot"
           git config user.email "airctl-release-bot@users.noreply.github.com"
           git add PKGBUILD .SRCINFO
@@ -60,6 +86,6 @@ jobs:
             echo "No AUR changes to publish for airctl-git."
             exit 0
           fi
-          git commit -m "Update airctl-git metadata"
+          git commit -m "Update airctl-git for ${TAG}"
           git push origin master
           SCRIPT

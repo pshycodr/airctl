@@ -1,9 +1,16 @@
-name: Publish AUR (airctl)
+name: Publish AUR (airctl-bin)
 
 on:
-  workflow_run:
-    workflows: ["Release"]
-    types: [completed]
+  workflow_call:
+    inputs:
+      release_tag:
+        required: true
+        type: string
+    secrets:
+      AUR_SSH_PRIVATE_KEY:
+        required: true
+      AUR_KNOWN_HOSTS:
+        required: true
   workflow_dispatch:
     inputs:
       release_tag:
@@ -13,18 +20,13 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 defaults:
   run:
     shell: bash
 
 jobs:
-  publish-src:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'release')
+  publish-airctl-bin:
     runs-on: ubuntu-latest
 
     container:
@@ -34,29 +36,14 @@ jobs:
       - name: Install dependencies
         run: |
           pacman -Sy --noconfirm --needed \
-            git openssh sudo pacman-contrib
+            git openssh sudo pacman-contrib curl gtk4 gtk4-layer-shell networkmanager
 
-      - name: Download release tag metadata
-        if: github.event_name == 'workflow_run'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: release-metadata
-          path: metadata
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          run-id: ${{ github.event.workflow_run.id }}
-
-      - name: Resolve release tag
+      - name: Resolve release version
         id: tag
         env:
-          INPUT_TAG: ${{ inputs.release_tag }}
-          EVENT_NAME: ${{ github.event_name }}
+          TAG: ${{ inputs.release_tag }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            TAG="$INPUT_TAG"
-          else
-            TAG="$(tr -d '[:space:]' < metadata/release-tag.txt)"
-          fi
           PKGVER="${TAG#v}"
           if [[ ! "$PKGVER" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
             echo "Invalid release version: $TAG"
@@ -71,33 +58,62 @@ jobs:
         run: |
           set -euo pipefail
           useradd -m builder
+          echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
           install -d -m 700 -o builder -g builder /home/builder/.ssh
           printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > /home/builder/.ssh/id_ed25519
           chmod 600 /home/builder/.ssh/id_ed25519
           printf '%s\n' "$AUR_KNOWN_HOSTS" > /home/builder/.ssh/known_hosts
           chown -R builder:builder /home/builder/.ssh
 
-      - name: Update and publish airctl
+      - name: Preflight, build, and publish airctl-bin
         env:
           PKGVER: ${{ steps.tag.outputs.pkgver }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          sudo -H -u builder env PKGVER="$PKGVER" bash <<'SCRIPT'
+          sudo -H -u builder env PKGVER="$PKGVER" REPO="$REPO" bash <<'SCRIPT'
           set -euo pipefail
           cd "$HOME"
-          git clone ssh://aur@aur.archlinux.org/airctl.git aur-work
+          git clone ssh://aur@aur.archlinux.org/airctl-bin.git aur-work
           cd aur-work
           sed -i "s/^pkgver=.*/pkgver=$PKGVER/" PKGBUILD
           sed -i "s/^pkgrel=.*/pkgrel=1/" PKGBUILD
+
+          check_url() {
+            local url="$1"
+            local attempt delay code
+            for attempt in 1 2 3 4 5; do
+              code="$(curl -sSL -o /dev/null -w '%{http_code}' "$url" || echo 000)"
+              if [[ "$code" == "200" ]]; then
+                echo "Preflight OK (200): $url"
+                return 0
+              fi
+              delay=$((attempt * 5))
+              echo "Preflight attempt $attempt failed ($code): $url; retrying in ${delay}s"
+              sleep "$delay"
+            done
+            echo "Preflight failed after 5 attempts: $url" >&2
+            return 1
+          }
+
+          mapfile -t urls < <(bash -c 'source PKGBUILD; for s in "${source[@]}"; do echo "${s#*::}"; done')
+          for url in "${urls[@]}"; do
+            if [[ "$url" == http* ]]; then
+              check_url "$url"
+            fi
+          done
+
           updpkgsums
           makepkg --printsrcinfo > .SRCINFO
+          makepkg -s --noconfirm
+
           git config user.name "Airctl Release Bot"
           git config user.email "airctl-release-bot@users.noreply.github.com"
           git add PKGBUILD .SRCINFO
           if git diff --cached --quiet; then
-            echo "No AUR changes to publish for airctl."
+            echo "No AUR changes to publish for airctl-bin."
             exit 0
           fi
-          git commit -m "Update airctl to v$PKGVER"
+          git commit -m "Update airctl-bin to v$PKGVER"
           git push origin master
           SCRIPT

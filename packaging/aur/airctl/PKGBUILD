@@ -31,9 +31,6 @@ makedepends=(
 )
 checkdepends=('python')
 
-# NOTE: Post-v0.5.2 commits on dev/dev-packaging add PEP 517 subpackage discovery
-# and absolute airctl.* imports required by this PKGBUILD. Cut a new release tag
-# (e.g. v0.6.0) and run `updpkgsums` before publishing `airctl` to the AUR.
 source=("${pkgname}-${pkgver}.tar.gz::https://github.com/pshycodr/airctl/archive/refs/tags/v${pkgver}.tar.gz")
 sha256sums=('997913d05e2ed560f2414a94df53746bca8249a28d6c53f6374bc33053433a13')
 
