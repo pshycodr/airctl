@@ -27,11 +27,17 @@ jobs:
     with:
       ref: ${{ github.event.release.tag_name }}
 
+  build-flatpak:
+    uses: ./.github/workflows/build-flatpak.yml
+    with:
+      ref: ${{ github.event.release.tag_name }}
+
   assets:
     needs:
       - build-bin-tarball
       - build-deb
       - build-rpm
+      - build-flatpak
     runs-on: ubuntu-latest
 
     steps:
@@ -81,7 +87,8 @@ jobs:
             '^SHA256SUMS$' \
             '\.tar\.gz$' \
             '\.deb$' \
-            '\.rpm$'; do
+            '\.rpm$' \
+            '\.flatpak$'; do
             if ! echo "$ASSET_LIST" | grep -Eq "$pattern"; then
               echo "Missing expected release asset matching: $pattern" >&2
               exit 1

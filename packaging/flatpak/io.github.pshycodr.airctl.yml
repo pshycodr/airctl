@@ -1,0 +1,48 @@
+id: io.github.pshycodr.airctl
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: airctl
+
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --share=network
+  - --device=dri
+  - --system-talk-name=org.freedesktop.NetworkManager
+  - --system-talk-name=org.freedesktop.resolve1
+
+modules:
+  - name: gtk4-layer-shell
+    buildsystem: meson
+    config-opts:
+      - -Dintrospection=true
+      - -Dvapi=false
+      - -Ddocs=false
+      - -Dtests=false
+      - -Dexamples=false
+      - -Dsmoke-tests=false
+    sources:
+      - type: archive
+        url: https://github.com/wmww/gtk4-layer-shell/archive/refs/tags/v1.3.0.tar.gz
+        sha256: 1ebb01ab14e98afd1727f68f64981c37bd23305b1f131f5667c02b94cf593192
+
+  - python3-requirements.json
+
+  - name: airctl
+    buildsystem: simple
+    build-commands:
+      - pip3 install --no-index --find-links="file://${PWD}" --prefix=${FLATPAK_DEST} --no-deps --no-build-isolation .
+      - install -Dm644 assets/airctl.desktop ${FLATPAK_DEST}/share/applications/io.github.pshycodr.airctl.desktop
+      - sed -i 's/^Icon=airctl$/Icon=io.github.pshycodr.airctl/' ${FLATPAK_DEST}/share/applications/io.github.pshycodr.airctl.desktop
+      - install -Dm644 packaging/metainfo/io.github.pshycodr.airctl.metainfo.xml ${FLATPAK_DEST}/share/metainfo/io.github.pshycodr.airctl.metainfo.xml
+      - sed -i 's|<launchable type="desktop-id">airctl.desktop</launchable>|<launchable type="desktop-id">io.github.pshycodr.airctl.desktop</launchable>|' ${FLATPAK_DEST}/share/metainfo/io.github.pshycodr.airctl.metainfo.xml
+      - |
+        for dir in assets/icons/hicolor/*/apps; do
+          size="$(basename "$(dirname "$dir")")"
+          install -Dm644 "$dir/airctl.png" "${FLATPAK_DEST}/share/icons/hicolor/${size}/apps/io.github.pshycodr.airctl.png"
+        done
+    sources:
+      - type: dir
+        path: ../..

@@ -1,0 +1,53 @@
+name: Build Flatpak
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref or release tag to build"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build-flatpak:
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          # Enable in future multi-arch stage:
+          # - arch: aarch64
+          #   runner: ubuntu-24.04-arm
+
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      options: --privileged
+
+    steps:
+      - name: Checkout release ref
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Build Flatpak bundle
+        uses: flatpak/flatpak-github-actions/flatpak-builder@0fadf5d65cdfbdb9c94c7a2f3637c41206cc1a70 # v6
+        with:
+          bundle: io.github.pshycodr.airctl-${{ matrix.arch }}.flatpak
+          manifest-path: packaging/flatpak/io.github.pshycodr.airctl.yml
+          cache-key: flatpak-builder-${{ matrix.arch }}-${{ github.sha }}
+
+      - name: Upload Flatpak artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: airctl-flatpak-${{ matrix.arch }}
+          path: io.github.pshycodr.airctl-${{ matrix.arch }}.flatpak
+          retention-days: 7
