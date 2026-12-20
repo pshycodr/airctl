@@ -1,3 +1,4 @@
+import os
 import subprocess
 
 from gi.repository import Gio, Gtk
@@ -65,7 +66,7 @@ def show_about_dialog(window, action, param):
 
     about.set_license_type(Gtk.License.GPL_3_0)
 
-    about.set_logo_icon_name("airctl")
+    about.set_logo_icon_name(os.environ.get("FLATPAK_ID") or "airctl")
 
     about.set_copyright("© 2026 pshycodr")
 

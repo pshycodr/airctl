@@ -1,7 +1,15 @@
 import json
+import os
 from pathlib import Path
 
-CONFIG_DIR = Path.home() / ".config" / "airctl"
+
+def get_config_dir() -> Path:
+    xdg_config_home = os.environ.get("XDG_CONFIG_HOME")
+    base = Path(xdg_config_home) if xdg_config_home else Path.home() / ".config"
+    return base / "airctl"
+
+
+CONFIG_DIR = get_config_dir()
 SETTINGS_FILE = CONFIG_DIR / "settings.json"
 
 DEFAULT_SETTINGS = {
