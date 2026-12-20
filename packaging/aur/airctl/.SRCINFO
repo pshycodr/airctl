@@ -1,6 +1,6 @@
 pkgbase = airctl
 	pkgdesc = Modern WiFi and DNS management tool for Linux
-	pkgver = 0.5.2
+	pkgver = 0.6.0
 	pkgrel = 1
 	url = https://github.com/pshycodr/airctl
 	arch = any
@@ -22,7 +22,7 @@ pkgbase = airctl
 	depends = librsvg
 	optdepends = polkit: elevated systemd-resolved DNS setup
 	optdepends = xdg-utils: open GitHub links
-	source = airctl-0.5.2.tar.gz::https://github.com/pshycodr/airctl/archive/refs/tags/v0.5.2.tar.gz
-	sha256sums = 997913d05e2ed560f2414a94df53746bca8249a28d6c53f6374bc33053433a13
+	source = airctl-0.6.0.tar.gz::https://github.com/pshycodr/airctl/archive/refs/tags/v0.6.0.tar.gz
+	sha256sums = SKIP
 
 pkgname = airctl

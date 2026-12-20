@@ -11,12 +11,6 @@ on:
         required: true
       AUR_KNOWN_HOSTS:
         required: true
-  workflow_dispatch:
-    inputs:
-      release_tag:
-        description: "Release tag to publish (e.g. v0.6.0)"
-        required: true
-        type: string
 
 permissions:
   contents: read

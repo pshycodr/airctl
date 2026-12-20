@@ -1,6 +1,6 @@
 # Maintainer: pshycodr <https://github.com/pshycodr/airctl>
 pkgname=airctl-bin
-pkgver=0.5.2
+pkgver=0.6.0
 pkgrel=1
 pkgdesc="Modern WiFi and DNS management tool for Linux (prebuilt binary)"
 arch=('x86_64')
@@ -24,11 +24,8 @@ source=(
   "airctl-${pkgver}.png::https://github.com/pshycodr/airctl/releases/download/v${pkgver}/airctl.png"
 )
 
-sha256sums=(
-  'a1ed210529af209fbc2b88b48d1efd45913b74751218847fefd8c56938ede985'
-  '6793e486bfb640f93e7456364172355bdee80b759502d638ecf7cc3fdc078a5b'
-  '52a7739d4c5df047278af3d363ce6b0c6463d2afa151eeb0efda392b683dcb29'
-)
+# CI stamps pkgver, pkgrel, and real checksums via updpkgsums at release time.
+sha256sums=('SKIP' 'SKIP' 'SKIP')
 
 package() {
   install -Dm755 "$srcdir/airctl-${pkgver}" \

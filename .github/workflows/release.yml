@@ -12,22 +12,99 @@ defaults:
     shell: bash
 
 jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Verify release tag ancestry and version consistency
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          EXPECTED="${TAG#v}"
+          if [[ ! "$EXPECTED" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid release tag format: $TAG" >&2
+            exit 1
+          fi
+
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "Release tag $TAG ($(git rev-parse --short HEAD)) is not an ancestor of origin/main" >&2
+            exit 1
+          fi
+
+          python3 - "$EXPECTED" <<'PY'
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          expected = sys.argv[1]
+          errors = []
+
+          constants = Path("airctl/config/constants.py").read_text(encoding="utf-8")
+          m = re.search(r'^__version__\s*=\s*"([^"]+)"', constants, re.M)
+          const_ver = m.group(1) if m else None
+          if const_ver != expected:
+              errors.append(f"airctl/config/constants.py __version__={const_ver!r} != {expected!r}")
+
+          changelog_head = Path("packaging/debian/changelog").read_text(encoding="utf-8").splitlines()[0]
+          m = re.match(r"^airctl \(([^-]+)-", changelog_head)
+          deb_ver = m.group(1) if m else None
+          if deb_ver != expected:
+              errors.append(f"packaging/debian/changelog version={deb_ver!r} != {expected!r}")
+
+          spec = Path("packaging/rpm/airctl.spec").read_text(encoding="utf-8")
+          m = re.search(r"^Version:\s*(\S+)", spec, re.M)
+          rpm_ver = m.group(1) if m else None
+          if rpm_ver != expected:
+              errors.append(f"packaging/rpm/airctl.spec Version={rpm_ver!r} != {expected!r}")
+
+          tree = ET.parse("packaging/metainfo/io.github.pshycodr.airctl.metainfo.xml")
+          rel = tree.find("./releases/release")
+          meta_ver = rel.attrib.get("version") if rel is not None else None
+          if meta_ver != expected:
+              errors.append(f"metainfo.xml latest release={meta_ver!r} != {expected!r}")
+
+          for pkg in ("airctl", "airctl-bin"):
+              pb = Path(f"packaging/aur/{pkg}/PKGBUILD").read_text(encoding="utf-8")
+              m = re.search(r"^pkgver=(\S+)", pb, re.M)
+              pv = m.group(1) if m else None
+              if pv != expected:
+                  errors.append(f"packaging/aur/{pkg}/PKGBUILD pkgver={pv!r} != {expected!r}")
+
+          if errors:
+              for err in errors:
+                  print(f"ERROR: {err}", file=sys.stderr)
+              sys.exit(1)
+          print(f"All version sources match tag v{expected}.")
+          PY
+
   build-bin-tarball:
+    needs: [verify]
     uses: ./.github/workflows/build-bin-tarball.yml
     with:
       ref: ${{ github.event.release.tag_name }}
 
   build-deb:
+    needs: [verify]
     uses: ./.github/workflows/build-deb.yml
     with:
       ref: ${{ github.event.release.tag_name }}
 
   build-rpm:
+    needs: [verify]
     uses: ./.github/workflows/build-rpm.yml
     with:
       ref: ${{ github.event.release.tag_name }}
 
   build-flatpak:
+    needs: [verify]
     uses: ./.github/workflows/build-flatpak.yml
     with:
       ref: ${{ github.event.release.tag_name }}
@@ -54,7 +131,7 @@ jobs:
           rm -f SHA256SUMS
           find . -mindepth 2 -type f -exec mv -t . {} +
           find . -mindepth 1 -type d -empty -delete
-          sha256sum * > SHA256SUMS
+          sha256sum -- * > SHA256SUMS
           sha256sum -c SHA256SUMS
           ls -lh
 
