@@ -35,6 +35,11 @@ jobs:
             python-gobject gtk4 gtk4-layer-shell networkmanager python-dbus-next \
             python-rich speedtest-cli adwaita-icon-theme librsvg
 
+      - name: Checkout release ref
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.release_tag }}
+
       - name: Resolve release version
         id: tag
         env:
@@ -66,9 +71,10 @@ jobs:
         env:
           PKGVER: ${{ steps.tag.outputs.pkgver }}
           REPO: ${{ github.repository }}
+          SRC_PKGBUILD: ${{ github.workspace }}/packaging/aur/airctl/PKGBUILD
         run: |
           set -euo pipefail
-          sudo -H -u builder env PKGVER="$PKGVER" REPO="$REPO" bash <<'SCRIPT'
+          sudo -H -u builder env PKGVER="$PKGVER" REPO="$REPO" SRC_PKGBUILD="$SRC_PKGBUILD" bash <<'SCRIPT'
           set -euo pipefail
           ARCHIVE_URL="https://github.com/${REPO}/archive/refs/tags/v${PKGVER}.tar.gz"
           ok=0
@@ -91,6 +97,7 @@ jobs:
           cd "$HOME"
           git clone ssh://aur@aur.archlinux.org/airctl.git aur-work
           cd aur-work
+          cp "$SRC_PKGBUILD" PKGBUILD
           sed -i "s/^pkgver=.*/pkgver=$PKGVER/" PKGBUILD
           sed -i "s/^pkgrel=.*/pkgrel=1/" PKGBUILD
 
