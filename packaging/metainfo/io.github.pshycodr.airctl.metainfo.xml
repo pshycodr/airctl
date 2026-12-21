@@ -35,6 +35,11 @@
     <keyword>networkmanager</keyword>
   </keywords>
   <releases>
+    <release version="0.6.0" date="2026-12-21">
+      <description>
+        <p>Release v0.6.0.</p>
+      </description>
+    </release>
     <release version="0.5.2" date="2026-11-08">
       <description>
         <p>Initial release with advanced WiFi connection options.</p>

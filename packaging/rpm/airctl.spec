@@ -1,5 +1,5 @@
 Name:           airctl
-Version:        0.5.2
+Version:        0.6.0
 Release:        1%{?dist}
 Summary:        Modern WiFi and DNS management tool for Linux
 
@@ -79,5 +79,8 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/io.github.pshyco
 %{_datadir}/icons/hicolor/*/apps/airctl.png
 
 %changelog
+* Mon Dec 21 2026 pshycodr <https://github.com/pshycodr/airctl> - 0.6.0-1
+- Release v0.6.0.
+
 * Mon Dec 21 2026 pshycodr <https://github.com/pshycodr/airctl> - 0.5.2-1
 - Initial RPM packaging release.
