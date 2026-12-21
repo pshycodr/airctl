@@ -25,7 +25,11 @@
 [![Arch Linux](https://img.shields.io/badge/Arch-AUR-blue.svg)](https://aur.archlinux.org/packages/airctl-bin)
 [![Downloads](https://img.shields.io/endpoint?url=https://badge.dl.aroy.site/%3Fuser=pshycodr%26repo=airctl%26asset=airctl.bin)](https://dl.aroy.site/pshycodr/airctl)
 
-![AIRCTL Demo](assets/demo.png)
+<p align="center">
+  <img src="assets/demo-wifi.jpg" alt="AIRCTL Wi-Fi View" width="48%">
+  &nbsp;&nbsp;
+  <img src="assets/demo-dns.jpg" alt="AIRCTL Private DNS View" width="48%">
+</p>
 
 </div>
 
