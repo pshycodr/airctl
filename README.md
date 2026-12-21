@@ -6,9 +6,9 @@
 <br/>
 
   <p align="center">
-    <i>A modern WiFi management tool for Linux built with GTK4 and Python.</i>
+    <i>A modern WiFi and DNS management tool for Linux built with GTK4 and Python.</i>
     <br/>
-    <i>AIRCTL provides a clean interface to scan, connect, and manage wireless networks.</i>
+    <i>AIRCTL provides a clean interface to scan, connect, and manage wireless networks and Private DNS.</i>
   </p>
 
 ---
@@ -32,32 +32,72 @@
 ## Features
 
 * Scan available WiFi networks
-* Connect to secured and open networks
-* View detailed network information
-* Manage saved connections
-* Disconnect and forget networks
+* Connect to secured and open networks with optional advanced settings (metered, proxy, static IPv4, MAC privacy, DHCP hostname)
+* View detailed network information and run speed tests
+* Configure custom DNS servers and encrypted **Private DNS (DNS-over-TLS)** with presets (AdGuard, AdGuard Family, AdGuard Unfiltered, Cloudflare, Quad9, Google)
+* Guided `systemd-resolved` setup prompt when Private DNS requires it
+* Manage saved connections, disconnect, and forget networks
 * Auto-refresh network list
-* Modern GTK4 interface
-* Powerful command-line interface
-* Distributed via AUR (`airctl-bin`)
+* Modern GTK4 interface with Wi-Fi / DNS navigation pill
+* Powerful command-line interface (`airctl -h`)
+* Native packages for Arch (AUR), Ubuntu/Debian (`.deb`), Fedora (`.rpm`), Flatpak, and Linux `.tar.gz`
 
 ## Installation
 
-### Arch Linux (Recommended)
-
-Install directly from AUR:
+### Arch Linux (AUR)
 
 ```bash
+# Prebuilt binary (recommended)
 yay -S airctl-bin
+
+# Build native Python package from release source
+yay -S airctl
+
+# Build latest git commit
+yay -S airctl-git
 ```
 
-OR
+### Ubuntu 24.04 LTS / Debian 13 (`.deb`)
+
+Download the `.deb` for your distribution from the [GitHub Releases](https://github.com/pshycodr/airctl/releases) page:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/pshycodr/airctl/main/scripts/install.sh | bash
+sudo apt install ./airctl_*.deb
 ```
 
-After installation, launch it from your app launcher or run:
+### Fedora 44 / 45 (`.rpm`)
+
+Download the `.rpm` matching your Fedora release from the [GitHub Releases](https://github.com/pshycodr/airctl/releases) page:
+
+```bash
+sudo dnf install ./airctl-*.noarch.rpm
+```
+
+### Flatpak
+
+Download `io.github.pshycodr.airctl-x86_64.flatpak` from the [GitHub Releases](https://github.com/pshycodr/airctl/releases) page:
+
+```bash
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user ./io.github.pshycodr.airctl-x86_64.flatpak
+
+# Run GUI / CLI
+flatpak run io.github.pshycodr.airctl
+flatpak run --command=airctl io.github.pshycodr.airctl status
+```
+
+### Portable Tarball (`.tar.gz`)
+
+Download the tarball and `SHA256SUMS` from the [GitHub Releases](https://github.com/pshycodr/airctl/releases) page:
+
+```bash
+sha256sum -c --ignore-missing SHA256SUMS
+tar -xzf airctl-*-linux-x86_64.tar.gz
+cd airctl-*-linux-x86_64
+./bin/airctl -h
+```
+
+After installation via AUR, `.deb`, or `.rpm`, launch Airctl from your app launcher or run:
 
 ```bash
 airctl
@@ -99,38 +139,45 @@ source .venv/bin/activate
 ## Requirements
 
 * Python 3.12 or higher
-* GTK 4
+* GTK 4 & PyGObject
 * NetworkManager (D-Bus interface)
+* `systemd-resolved` (optional; required only for encrypted Private DNS / DNS-over-TLS)
+* `gtk4-layer-shell` (optional; enables Wayland layer-shell overlay behavior)
 
 ## Usage
 
 ### GUI Mode
 
-Launch AIRCTL and toggle WiFi on or off using the switch at the top.
+Launch AIRCTL and switch between **Wi-Fi** and **DNS** using the bottom navigation pill.
 
-* The connected network appears as a highlighted card.
-* Available networks are listed below.
-* Click any network to connect.
-* For secured networks, enter the password when prompted.
-* Use the settings icon on a connected network to view details or disconnect.
+* Toggle WiFi on or off using the switch at the top.
+* The connected network appears as a highlighted card; available networks are listed below.
+* Click any network to connect (expand **Advanced options** for metered, proxy, IPv4, privacy, or hostname settings).
+* On the **DNS** tab, choose **Off**, **Automatic**, or **Private DNS** (with built-in provider presets or a custom DoT hostname).
 
 ### CLI Mode
 
-AIRCTL includes a powerful command-line interface for managing WiFi networks.
+AIRCTL includes a command-line interface for managing WiFi and DNS settings:
 
 ```bash
 airctl <command> [options]
 
-# run to get all the commands
+# list all commands
 airctl -h
-```
 
+# DNS examples
+airctl dns show
+airctl dns providers
+airctl dns set adguard-family --dot
+airctl dns reset
+```
 
 ## Dependencies
 
 * PyGObject (gi)
 * dbus-next
 * rich (for CLI output)
+* speedtest-cli (for speed tests)
 
 All dependencies are defined in `pyproject.toml` and handled via `uv`.
 

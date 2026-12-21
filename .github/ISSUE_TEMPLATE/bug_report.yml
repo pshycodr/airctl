@@ -21,7 +21,7 @@ body:
       description: >
         Run `airctl --version` if available, or check your installed package
         version.
-      placeholder: "0.4.1"
+      placeholder: "0.6.0"
     validations:
       required: true
 
@@ -31,11 +31,15 @@ body:
       label: Installation method
       description: How did you install Airctl?
       options:
-        - AUR (yay/paru/etc.)
-        - curl install script
-        - Built from source (GitHub release tarball)
-        - Built from source (git clone, main branch)
-        - Assets from the Release (aitctl.bin, airctl.desktop, airctl.png)
+        - AUR (airctl-bin)
+        - AUR (airctl)
+        - AUR (airctl-git)
+        - Debian / Ubuntu (.deb)
+        - Fedora (.rpm)
+        - Flatpak (io.github.pshycodr.airctl)
+        - Portable tarball (.tar.gz)
+        - Built from source (git clone)
+        - Release binary (airctl.bin)
         - Other
     validations:
       required: true

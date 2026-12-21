@@ -21,6 +21,8 @@ Focus on intent rather than describing the diff.
 - [ ] New feature
 - [ ] Breaking change
 - [ ] Refactor
+- [ ] Packaging / release
+- [ ] Documentation
 - [ ] CI / tooling
 
 # Screenshots
@@ -38,9 +40,10 @@ Focus on intent rather than describing the diff.
 
 # Checklist
 
-- [ ] My code follows the project's style
+- [ ] My code follows the project's style (`uv run ruff check .` and `uv run ruff format --check .`)
+- [ ] Unit tests pass (`uv run python -m unittest discover -s tests -v`)
 - [ ] My changes introduce no new Gtk warnings or critical messages
-- [ ] This PR targets `main`
+- [ ] This PR targets `dev` (or `main` for release/hotfix PRs)
 
 # Additional notes
 
