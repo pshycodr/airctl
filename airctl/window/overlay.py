@@ -12,11 +12,14 @@ except (ValueError, ImportError):
 def setup_overlay_window(window):
     is_wayland = os.environ.get("XDG_SESSION_TYPE") == "wayland"
 
-    if not is_wayland or Gtk4LayerShell is None or not Gtk4LayerShell.is_supported():
+    if not is_wayland:
         return
 
     window.set_decorated(False)
     window.set_resizable(False)
+
+    if Gtk4LayerShell is None or not Gtk4LayerShell.is_supported():
+        return
 
     Gtk4LayerShell.init_for_window(window)
 

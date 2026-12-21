@@ -1,12 +1,4 @@
-import ctypes
-import os
 import sys
-
-if os.environ.get("XDG_SESSION_TYPE") == "wayland":
-    try:
-        ctypes.CDLL("libgtk4-layer-shell.so.0")
-    except OSError:
-        pass
 
 import gi
 
